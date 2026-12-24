@@ -1,4 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { CheckoutPage } from "../pages/attendee/CheckoutPage";
+import { MyTicketsPage } from "../pages/attendee/MyTicketsPage";
+import { OrdersPage } from "../pages/attendee/OrdersPage";
+import { TicketPassPage } from "../pages/attendee/TicketPassPage";
 import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
 import { OrganizerDashboardPage } from "../pages/organizer/OrganizerDashboardPage";
@@ -17,6 +21,40 @@ export function AppRouter() {
         <Route path="/events/:id" element={<EventDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+
+        {/* Attendee Routes */}
+        <Route
+          path="/checkout/:orderId"
+          element={
+            <ProtectedRoute allowedRoles={["ATTENDEE"]}>
+              <CheckoutPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <ProtectedRoute allowedRoles={["ATTENDEE"]}>
+              <OrdersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/tickets"
+          element={
+            <ProtectedRoute allowedRoles={["ATTENDEE"]}>
+              <MyTicketsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/tickets/:id"
+          element={
+            <ProtectedRoute allowedRoles={["ATTENDEE"]}>
+              <TicketPassPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Organizer Routes */}
         <Route
