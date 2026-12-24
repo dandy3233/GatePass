@@ -1,0 +1,274 @@
+"""Organizer-only event management, statistics, and door staff assignment views."""
+
+from decimal import Decimal
+
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.models import User
+from accounts.permissions import IsEventOrganizer, IsOrganizer
+from checkins.models import CheckInLog
+from events.models import Event, EventStaff
+from events.querysets import annotate_event_stats
+from events.serializers import (
+    AssignDoorStaffSerializer,
+    DoorStaffOptionSerializer,
+    EventStaffSerializer,
+    OrganizerEventSerializer,
+    OrganizerEventWriteSerializer,
+)
+from events.services import (
+    assign_door_staff,
+    create_event,
+    get_event_capacity_stats,
+    publish_event,
+    update_event,
+)
+
+
+class OrganizerEventListCreateView(generics.ListCreateAPIView):
+    """List organizer's own events or create a new event."""
+
+    permission_classes = [IsOrganizer]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+    search_fields = ["title", "venue", "city"]
+    ordering_fields = ["starts_at", "created_at", "status"]
+    ordering = ["-created_at"]
+
+    def get_queryset(self):
+        qs = annotate_event_stats(Event.objects.filter(organizer=self.request.user))
+        status_param = self.request.query_params.get("status")
+        if status_param:
+            qs = qs.filter(status=status_param.strip().upper())
+        return qs
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return OrganizerEventWriteSerializer
+        return OrganizerEventSerializer
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = OrganizerEventWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        event = create_event(organizer=request.user, data=serializer.validated_data)
+        refreshed = annotate_event_stats(Event.objects.filter(pk=event.pk)).first()
+        return Response(
+            OrganizerEventSerializer(refreshed, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class OrganizerDashboardOverviewView(APIView):
+    """Return aggregate statistics across all events owned by the organizer."""
+
+    permission_classes = [IsOrganizer]
+
+    def get(self, request: Request) -> Response:
+        events = list(annotate_event_stats(Event.objects.filter(organizer=request.user)))
+        total_events = len(events)
+        published_events = sum(1 for e in events if e.status == Event.Status.PUBLISHED)
+        draft_events = sum(1 for e in events if e.status == Event.Status.DRAFT)
+        tickets_sold = sum(int(e.tickets_sold) for e in events)
+        active_reserved = sum(int(e.active_reserved) for e in events)
+        available_tickets = sum(
+            max(0, e.quantity - int(e.tickets_sold) - int(e.active_reserved))
+            for e in events
+        )
+        total_check_ins = sum(int(e.checked_in_count) for e in events)
+        total_revenue = sum((Decimal(e.revenue) for e in events), Decimal("0.00"))
+
+        return Response(
+            {
+                "total_events": total_events,
+                "published_events": published_events,
+                "draft_events": draft_events,
+                "tickets_sold": tickets_sold,
+                "active_reserved": active_reserved,
+                "available_tickets": available_tickets,
+                "total_check_ins": total_check_ins,
+                "simulated_revenue": f"{total_revenue:.2f}",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrganizerEventDetailUpdateView(APIView):
+    """Retrieve or update an organizer's own event."""
+
+    permission_classes = [IsOrganizer, IsEventOrganizer]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def _get_owned_event(self, request: Request, pk: int) -> Event:
+        event = get_object_or_404(
+            annotate_event_stats(Event.objects.all()),
+            pk=pk,
+        )
+        self.check_object_permissions(request, event)
+        return event
+
+    def get(self, request: Request, pk: int) -> Response:
+        event = self._get_owned_event(request, pk)
+        return Response(
+            OrganizerEventSerializer(event, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request: Request, pk: int) -> Response:
+        event = self._get_owned_event(request, pk)
+        serializer = OrganizerEventWriteSerializer(
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        # Validate combined start/end times when only one boundary is patched
+        merged_starts = serializer.validated_data.get("starts_at", event.starts_at)
+        merged_ends = serializer.validated_data.get("ends_at", event.ends_at)
+        if merged_ends <= merged_starts:
+            return Response(
+                {
+                    "code": "VALIDATION_ERROR",
+                    "detail": "End time must be after start time.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        updated = update_event(
+            organizer=request.user,
+            event_id=event.id,
+            data=serializer.validated_data,
+        )
+        refreshed = annotate_event_stats(Event.objects.filter(pk=updated.pk)).first()
+        return Response(
+            OrganizerEventSerializer(refreshed, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrganizerEventPublishView(APIView):
+    """Publish a draft event owned by the organizer."""
+
+    permission_classes = [IsOrganizer, IsEventOrganizer]
+
+    def post(self, request: Request, pk: int) -> Response:
+        event = get_object_or_404(Event, pk=pk)
+        self.check_object_permissions(request, event)
+
+        published = publish_event(organizer=request.user, event_id=event.id)
+        refreshed = annotate_event_stats(Event.objects.filter(pk=published.pk)).first()
+        return Response(
+            OrganizerEventSerializer(refreshed, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrganizerEventStatisticsView(APIView):
+    """Return detailed capacity, revenue, check-in, and recent log statistics."""
+
+    permission_classes = [IsOrganizer, IsEventOrganizer]
+
+    def get(self, request: Request, pk: int) -> Response:
+        event = get_object_or_404(Event, pk=pk)
+        self.check_object_permissions(request, event)
+
+        stats = get_event_capacity_stats(event)
+        logs_qs = CheckInLog.objects.filter(event=event).select_related("staff")
+        total_attempts = logs_qs.count()
+        refused_attempts = logs_qs.filter(result=CheckInLog.Result.REFUSED).count()
+        recent_logs = [
+            {
+                "id": log.id,
+                "submitted_code": log.submitted_code,
+                "result": log.result,
+                "reason": log.reason,
+                "staff_name": log.staff.full_name,
+                "created_at": log.created_at,
+            }
+            for log in logs_qs[:15]
+        ]
+
+        return Response(
+            {
+                "event_id": event.id,
+                "event_title": event.title,
+                "status": event.status,
+                "total_quantity": stats.total_quantity,
+                "tickets_sold": stats.tickets_sold,
+                "active_reserved": stats.active_reserved,
+                "available_tickets": stats.available_tickets,
+                "checked_in_count": stats.checked_in_count,
+                "revenue": f"{stats.revenue:.2f}",
+                "total_scan_attempts": total_attempts,
+                "refused_attempts": refused_attempts,
+                "recent_checkins": recent_logs,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrganizerEventStaffView(APIView):
+    """List or assign DOOR_STAFF members for an organizer's event."""
+
+    permission_classes = [IsOrganizer, IsEventOrganizer]
+
+    def get(self, request: Request, pk: int) -> Response:
+        event = get_object_or_404(Event, pk=pk)
+        self.check_object_permissions(request, event)
+        assignments = EventStaff.objects.filter(event=event).select_related("user")
+        return Response(
+            EventStaffSerializer(assignments, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request: Request, pk: int) -> Response:
+        event = get_object_or_404(Event, pk=pk)
+        self.check_object_permissions(request, event)
+
+        serializer = AssignDoorStaffSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        assignment, created = assign_door_staff(
+            organizer=request.user,
+            event_id=event.id,
+            staff_user_id=serializer.validated_data.get("user_id"),
+            staff_email=serializer.validated_data.get("email"),
+        )
+        return Response(
+            {
+                "assignment": EventStaffSerializer(assignment).data,
+                "created": created,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class OrganizerEventStaffDetailView(APIView):
+    """Remove a door staff assignment from an organizer's event."""
+
+    permission_classes = [IsOrganizer, IsEventOrganizer]
+
+    def delete(self, request: Request, pk: int, staff_id: int) -> Response:
+        event = get_object_or_404(Event, pk=pk)
+        self.check_object_permissions(request, event)
+
+        assignment = get_object_or_404(EventStaff, event=event, user_id=staff_id)
+        assignment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OrganizerDoorStaffDirectoryView(generics.ListAPIView):
+    """List active DOOR_STAFF users so organizers can select staff to assign."""
+
+    permission_classes = [IsOrganizer]
+    serializer_class = DoorStaffOptionSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return User.objects.filter(
+            role=User.Role.DOOR_STAFF,
+            is_active=True,
+        ).order_by("full_name", "email")

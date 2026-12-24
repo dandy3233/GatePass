@@ -1,0 +1,29 @@
+"""URL routes for organizer event management."""
+
+from django.urls import path
+
+from events.organizer_views import (
+    OrganizerDashboardOverviewView,
+    OrganizerDoorStaffDirectoryView,
+    OrganizerEventDetailUpdateView,
+    OrganizerEventListCreateView,
+    OrganizerEventPublishView,
+    OrganizerEventStaffDetailView,
+    OrganizerEventStaffView,
+    OrganizerEventStatisticsView,
+)
+
+urlpatterns = [
+    path("overview/", OrganizerDashboardOverviewView.as_view(), name="organizer-overview"),
+    path("door-staff/", OrganizerDoorStaffDirectoryView.as_view(), name="organizer-door-staff"),
+    path("events/", OrganizerEventListCreateView.as_view(), name="organizer-event-list"),
+    path("events/<int:pk>/", OrganizerEventDetailUpdateView.as_view(), name="organizer-event-detail"),
+    path("events/<int:pk>/publish/", OrganizerEventPublishView.as_view(), name="organizer-event-publish"),
+    path("events/<int:pk>/statistics/", OrganizerEventStatisticsView.as_view(), name="organizer-event-statistics"),
+    path("events/<int:pk>/staff/", OrganizerEventStaffView.as_view(), name="organizer-event-staff"),
+    path(
+        "events/<int:pk>/staff/<int:staff_id>/",
+        OrganizerEventStaffDetailView.as_view(),
+        name="organizer-event-staff-delete",
+    ),
+]
