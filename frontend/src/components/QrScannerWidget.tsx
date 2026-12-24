@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { Camera, CameraOff, ImageUp, RefreshCw } from "lucide-react";
+import { Camera, CameraOff, ImageUp, Lock, RefreshCw } from "lucide-react";
 
 interface QrScannerWidgetProps {
   paused: boolean;
@@ -219,16 +219,30 @@ export function QrScannerWidget({ paused, onScanCode }: QrScannerWidgetProps) {
       </div>
 
       {cameraError && (
-        <div className="mt-3 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+        <div className="mt-3 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
           <p>{cameraError}</p>
-          <button
-            type="button"
-            onClick={startCamera}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-100"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {typeof window !== "undefined" &&
+              window.location.protocol === "http:" &&
+              window.location.hostname !== "localhost" &&
+              window.location.hostname !== "127.0.0.1" && (
+                <a
+                  href={`https://${window.location.hostname}${window.location.pathname}${window.location.search}`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 font-semibold text-white hover:bg-indigo-800"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Switch to HTTPS
+                </a>
+              )}
+            <button
+              type="button"
+              onClick={startCamera}
+              className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-100"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </button>
+          </div>
         </div>
       )}
     </div>
