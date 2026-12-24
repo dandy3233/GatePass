@@ -10,6 +10,8 @@ import { OrganizerEventFormPage } from "../pages/organizer/OrganizerEventFormPag
 import { OrganizerEventManagePage } from "../pages/organizer/OrganizerEventManagePage";
 import { EventDetailPage } from "../pages/public/EventDetailPage";
 import { LandingPage } from "../pages/public/LandingPage";
+import { StaffEventsPage } from "../pages/staff/StaffEventsPage";
+import { StaffScannerPage } from "../pages/staff/StaffScannerPage";
 import { ProtectedRoute } from "./ProtectedRoute";
 
 export function AppRouter() {
@@ -86,6 +88,24 @@ export function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={["ORGANIZER"]}>
               <OrganizerEventFormPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Door Staff Routes */}
+        <Route
+          path="/staff"
+          element={
+            <ProtectedRoute allowedRoles={["DOOR_STAFF"]}>
+              <StaffEventsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/staff/events/:eventId/scan"
+          element={
+            <ProtectedRoute allowedRoles={["DOOR_STAFF"]}>
+              <StaffScannerPage />
             </ProtectedRoute>
           }
         />
