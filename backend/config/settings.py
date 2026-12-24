@@ -55,6 +55,9 @@ INSTALLED_APPS = [
     "django_filters",
     "accounts",
     "events",
+    "orders",
+    "tickets",
+    "checkins",
 ]
 
 MIDDLEWARE = [
