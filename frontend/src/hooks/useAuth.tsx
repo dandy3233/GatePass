@@ -1,0 +1,104 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  type ReactNode,
+} from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  fetchCurrentUser,
+  loginUser,
+  logoutUser,
+  registerAttendee,
+} from "../api/auth";
+import { ensureCsrfCookie } from "../api/client";
+import type { User, UserRole } from "../types/api";
+
+interface AuthContextValue {
+  user: User | null;
+  isLoading: boolean;
+  login: (payload: { email: string; password: string }) => Promise<User>;
+  register: (payload: {
+    email: string;
+    full_name: string;
+    password: string;
+  }) => Promise<User>;
+  logout: () => Promise<void>;
+  isLoggingOut: boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function getRoleHomeRoute(role: UserRole): string {
+  switch (role) {
+    case "ORGANIZER":
+      return "/organizer";
+    case "DOOR_STAFF":
+      return "/staff";
+    case "ATTENDEE":
+    default:
+      return "/tickets";
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    ensureCsrfCookie().catch(() => {
+      // CSRF endpoint retry happens automatically prior to login/register
+    });
+  }, []);
+
+  const { data: user = null, isLoading } = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: fetchCurrentUser,
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const loginMutation = useMutation({
+    mutationFn: loginUser,
+    onSuccess: (authenticatedUser) => {
+      queryClient.setQueryData(["auth", "me"], authenticatedUser);
+    },
+  });
+
+  const registerMutation = useMutation({
+    mutationFn: registerAttendee,
+    onSuccess: (registeredUser) => {
+      queryClient.setQueryData(["auth", "me"], registeredUser);
+    },
+  });
+
+  const logoutMutation = useMutation({
+    mutationFn: logoutUser,
+    onSuccess: () => {
+      queryClient.setQueryData(["auth", "me"], null);
+      queryClient.invalidateQueries();
+    },
+  });
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading,
+        login: loginMutation.mutateAsync,
+        register: registerMutation.mutateAsync,
+        logout: logoutMutation.mutateAsync,
+        isLoggingOut: logoutMutation.isPending,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used inside AuthProvider");
+  }
+  return ctx;
+}
