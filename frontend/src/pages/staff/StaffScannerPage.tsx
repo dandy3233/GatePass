@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -68,25 +69,29 @@ export function StaffScannerPage() {
     },
     onError: (err) => {
       inFlightRef.current = false;
-      const parsed = parseApiError(err, "Check-in verification failed.");
-      // If 403 unauthorized staff returns structured CheckInResult payload, show full REFUSED overlay
-      if (parsed.status === 403 && selectedEvent === undefined) {
-        setScanResult({
-          admitted: false,
-          result: "REFUSED",
-          reason: "UNAUTHORIZED_STAFF",
-          message: parsed.message,
-          submitted_code: manualCode.trim().toUpperCase(),
-          ticket_code: null,
-          event_id: numericEventId,
-          event_title: `Event #${numericEventId}`,
-          attendee_name: null,
-          attendee_email: null,
-          checked_in_at: null,
-          previous_used_at: null,
-        });
-        return;
+      if (axios.isAxiosError(err) && err.response?.status === 403 && err.response.data) {
+        const data = err.response.data as Partial<CheckInResult>;
+        if (data.result === "REFUSED" && data.reason === "UNAUTHORIZED_STAFF") {
+          setScanResult({
+            admitted: false,
+            result: "REFUSED",
+            reason: "UNAUTHORIZED_STAFF",
+            message:
+              data.message ||
+              "Unauthorized staff member. You are not assigned to this event.",
+            submitted_code: data.submitted_code || manualCode.trim().toUpperCase(),
+            ticket_code: data.ticket_code ?? null,
+            event_id: data.event_id ?? numericEventId,
+            event_title: data.event_title || `Event #${numericEventId}`,
+            attendee_name: data.attendee_name ?? null,
+            attendee_email: data.attendee_email ?? null,
+            checked_in_at: data.checked_in_at ?? null,
+            previous_used_at: data.previous_used_at ?? null,
+          });
+          return;
+        }
       }
+      const parsed = parseApiError(err, "Check-in verification failed.");
       setSubmitError(parsed.message);
     },
   });

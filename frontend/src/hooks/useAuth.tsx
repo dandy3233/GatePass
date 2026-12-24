@@ -75,7 +75,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mutationFn: logoutUser,
     onSuccess: () => {
       queryClient.setQueryData(["auth", "me"], null);
-      queryClient.invalidateQueries();
+      queryClient.cancelQueries({
+        predicate: (query) => query.queryKey[0] !== "public-events" && query.queryKey[0] !== "auth",
+      });
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== "public-events" && query.queryKey[0] !== "auth",
+      });
+      queryClient.invalidateQueries({ queryKey: ["public-events"] });
     },
   });
 
