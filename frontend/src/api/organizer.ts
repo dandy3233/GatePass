@@ -6,6 +6,7 @@ import type {
   EventStatistics,
   EventStatus,
   OrganizerEvent,
+  OrganizerEventTicket,
   OrganizerOverview,
   PaginatedResponse,
 } from "../types/api";
@@ -131,5 +132,16 @@ export async function removeEventStaff(
 
 export async function fetchDoorStaffDirectory(): Promise<DoorStaffOption[]> {
   const response = await apiClient.get<DoorStaffOption[]>("/organizer/door-staff/");
+  return response.data;
+}
+
+export async function fetchOrganizerEventTickets(
+  eventId: number | string,
+  params?: { status?: string; q?: string; page?: number }
+): Promise<PaginatedResponse<OrganizerEventTicket>> {
+  const response = await apiClient.get<PaginatedResponse<OrganizerEventTicket>>(
+    `/organizer/events/${eventId}/tickets/`,
+    { params }
+  );
   return response.data;
 }

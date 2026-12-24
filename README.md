@@ -270,6 +270,7 @@ All responses use JSON. Session cookies (`sessionid` + `csrftoken`) are used for
 | `PATCH` | `/api/v1/organizer/events/{id}/` | Owner | Edit event (blocks capacity below sold + active holds) |
 | `POST` | `/api/v1/organizer/events/{id}/publish/` | Owner | Publish draft event |
 | `GET` | `/api/v1/organizer/events/{id}/statistics/` | Owner | Sales, revenue, check-in counts, and recent logs |
+| `GET` | `/api/v1/organizer/events/{id}/tickets/` | Owner | Paginated sold tickets & attendee check-in status (`status`, `q`) |
 | `GET` / `POST` | `/api/v1/organizer/events/{id}/staff/` | Owner | List or assign `DOOR_STAFF` to event |
 | `DELETE` | `/api/v1/organizer/events/{id}/staff/{staff_id}/` | Owner | Remove door staff assignment |
 | `GET` | `/api/v1/organizer/door-staff/` | `ORGANIZER` | Directory of active door staff users |

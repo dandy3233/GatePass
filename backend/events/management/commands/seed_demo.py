@@ -275,24 +275,25 @@ class Command(BaseCommand):
                     outcome="SUCCEED",
                 )
 
-        # Ensure at least one ticket for Tech Summit is checked in
-        tech_order = Order.objects.filter(
-            attendee=users["attendee1"],
-            idempotency_key="seed-order-tech-att1",
-        ).first()
-        if tech_order is not None:
-            has_used = Ticket.objects.filter(
-                order=tech_order, status=Ticket.Status.USED
-            ).exists()
+        # Ensure at least one checked-in ticket for both organizers' flagship events
+        checkin_targets = [
+            (users["attendee1"], "seed-order-tech-att1", users["staff1"], events["tech_summit"]),
+            (users["attendee2"], "seed-order-fintech-att2", users["staff2"], events["fintech_mixer"]),
+        ]
+        for attendee, key, staff, event in checkin_targets:
+            order = Order.objects.filter(attendee=attendee, idempotency_key=key).first()
+            if order is None:
+                continue
+            has_used = Ticket.objects.filter(order=order, status=Ticket.Status.USED).exists()
             if not has_used:
                 first_ticket = (
-                    Ticket.objects.filter(order=tech_order, status=Ticket.Status.VALID)
+                    Ticket.objects.filter(order=order, status=Ticket.Status.VALID)
                     .order_by("id")
                     .first()
                 )
                 if first_ticket is not None:
                     process_check_in(
-                        staff=users["staff1"],
-                        event_id=events["tech_summit"].id,
+                        staff=staff,
+                        event_id=event.id,
                         submitted_code=first_ticket.code,
                     )

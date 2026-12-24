@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -19,8 +20,10 @@ from events.serializers import (
     DoorStaffOptionSerializer,
     EventStaffSerializer,
     OrganizerEventSerializer,
+    OrganizerEventTicketSerializer,
     OrganizerEventWriteSerializer,
 )
+from tickets.models import Ticket
 from events.services import (
     assign_door_staff,
     create_event,
@@ -176,7 +179,9 @@ class OrganizerEventStatisticsView(APIView):
         self.check_object_permissions(request, event)
 
         stats = get_event_capacity_stats(event)
-        logs_qs = CheckInLog.objects.filter(event=event).select_related("staff")
+        logs_qs = CheckInLog.objects.filter(event=event).select_related(
+            "staff", "ticket__attendee"
+        )
         total_attempts = logs_qs.count()
         refused_attempts = logs_qs.filter(result=CheckInLog.Result.REFUSED).count()
         recent_logs = [
@@ -186,6 +191,7 @@ class OrganizerEventStatisticsView(APIView):
                 "result": log.result,
                 "reason": log.reason,
                 "staff_name": log.staff.full_name,
+                "attendee_name": log.ticket.attendee.full_name if log.ticket else None,
                 "created_at": log.created_at,
             }
             for log in logs_qs[:15]
@@ -272,3 +278,33 @@ class OrganizerDoorStaffDirectoryView(generics.ListAPIView):
             role=User.Role.DOOR_STAFF,
             is_active=True,
         ).order_by("full_name", "email")
+
+
+class OrganizerEventTicketsView(generics.ListAPIView):
+    """List sold tickets and check-in statuses for an organizer's own event."""
+
+    permission_classes = [IsOrganizer, IsEventOrganizer]
+    serializer_class = OrganizerEventTicketSerializer
+
+    def get_queryset(self):
+        event = get_object_or_404(Event, pk=self.kwargs["pk"])
+        self.check_object_permissions(self.request, event)
+
+        qs = (
+            Ticket.objects.filter(event=event)
+            .select_related("attendee", "used_by", "order")
+            .order_by("-created_at", "id")
+        )
+        status_param = self.request.query_params.get("status")
+        if status_param:
+            qs = qs.filter(status=status_param.strip().upper())
+
+        q = self.request.query_params.get("q")
+        if q:
+            term = q.strip()
+            qs = qs.filter(
+                Q(code__icontains=term)
+                | Q(attendee__full_name__icontains=term)
+                | Q(attendee__email__icontains=term)
+            )
+        return qs

@@ -11,6 +11,7 @@ from events.organizer_views import (
     OrganizerEventStaffDetailView,
     OrganizerEventStaffView,
     OrganizerEventStatisticsView,
+    OrganizerEventTicketsView,
 )
 
 urlpatterns = [
@@ -20,6 +21,7 @@ urlpatterns = [
     path("events/<int:pk>/", OrganizerEventDetailUpdateView.as_view(), name="organizer-event-detail"),
     path("events/<int:pk>/publish/", OrganizerEventPublishView.as_view(), name="organizer-event-publish"),
     path("events/<int:pk>/statistics/", OrganizerEventStatisticsView.as_view(), name="organizer-event-statistics"),
+    path("events/<int:pk>/tickets/", OrganizerEventTicketsView.as_view(), name="organizer-event-tickets"),
     path("events/<int:pk>/staff/", OrganizerEventStaffView.as_view(), name="organizer-event-staff"),
     path(
         "events/<int:pk>/staff/<int:staff_id>/",

@@ -7,6 +7,7 @@ from rest_framework import serializers
 from accounts.models import User
 from events.models import Event, EventStaff
 from events.services import get_event_capacity_stats
+from tickets.models import Ticket
 
 
 def _read_stat(obj: Event, attr: str):
@@ -188,3 +189,31 @@ class DoorStaffOptionSerializer(serializers.ModelSerializer):
         model = User
         fields = ("id", "full_name", "email")
         read_only_fields = fields
+
+
+class OrganizerEventTicketSerializer(serializers.ModelSerializer):
+    """Sold ticket & check-in attendance row for the event organizer."""
+
+    attendee_name = serializers.CharField(source="attendee.full_name", read_only=True)
+    attendee_email = serializers.EmailField(source="attendee.email", read_only=True)
+    checked_in_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Ticket
+        fields = (
+            "id",
+            "order_id",
+            "code",
+            "status",
+            "attendee_name",
+            "attendee_email",
+            "used_at",
+            "checked_in_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_checked_in_by(self, obj: Ticket) -> str | None:
+        if obj.used_by:
+            return obj.used_by.full_name
+        return None

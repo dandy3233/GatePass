@@ -9,7 +9,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
+from checkins.services import process_check_in
 from events.models import Event
+from orders.services import create_reservation, process_simulated_payment
 
 
 class EventApiAuthorizationAndWorkflowTests(APITestCase):
@@ -204,3 +206,61 @@ class EventApiAuthorizationAndWorkflowTests(APITestCase):
         stats_res = self.client.get(reverse("organizer-event-statistics", args=[event_id]))
         self.assertEqual(stats_res.status_code, status.HTTP_200_OK)
         self.assertEqual(stats_res.data["available_tickets"], 40)
+
+    def test_organizer_can_inspect_sold_tickets_and_checkin_roster_with_isolation(self) -> None:
+        res = create_reservation(
+            attendee=self.attendee,
+            event_id=self.pub_event_a.id,
+            quantity=2,
+            idempotency_key="org-tickets-view-test",
+        )
+        tickets = process_simulated_payment(
+            order_id=res.order.id,
+            attendee=self.attendee,
+            outcome="SUCCEED",
+        ).tickets
+
+        # Assign staff and check in 1 of the 2 tickets
+        self.client.force_authenticate(user=self.organizer_a)
+        self.client.post(
+            reverse("organizer-event-staff", args=[self.pub_event_a.id]),
+            {"email": self.staff.email},
+            format="json",
+        )
+        process_check_in(
+            staff=self.staff,
+            event_id=self.pub_event_a.id,
+            submitted_code=tickets[0].code,
+        )
+
+        # Organizer A sees all 2 sold tickets and can filter USED vs VALID
+        all_res = self.client.get(
+            reverse("organizer-event-tickets", args=[self.pub_event_a.id])
+        )
+        self.assertEqual(all_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(all_res.data["count"], 2)
+
+        used_res = self.client.get(
+            reverse("organizer-event-tickets", args=[self.pub_event_a.id]),
+            {"status": "USED"},
+        )
+        self.assertEqual(used_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(used_res.data["count"], 1)
+        self.assertEqual(used_res.data["results"][0]["code"], tickets[0].code)
+        self.assertEqual(used_res.data["results"][0]["checked_in_by"], self.staff.full_name)
+
+        valid_res = self.client.get(
+            reverse("organizer-event-tickets", args=[self.pub_event_a.id]),
+            {"status": "VALID"},
+        )
+        self.assertEqual(valid_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(valid_res.data["count"], 1)
+        self.assertEqual(valid_res.data["results"][0]["code"], tickets[1].code)
+
+        # Other organizer, attendee, and door staff cannot inspect Organizer A's sold ticket roster
+        for unauthorized in [self.organizer_b, self.attendee, self.staff]:
+            self.client.force_authenticate(user=unauthorized)
+            denied = self.client.get(
+                reverse("organizer-event-tickets", args=[self.pub_event_a.id])
+            )
+            self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)

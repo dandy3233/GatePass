@@ -151,6 +151,18 @@ export interface DoorStaffOption {
   email: string;
 }
 
+export interface OrganizerEventTicket {
+  id: number;
+  order_id: number;
+  code: string;
+  status: TicketStatus;
+  attendee_name: string;
+  attendee_email: string;
+  used_at: string | null;
+  checked_in_by: string | null;
+  created_at: string;
+}
+
 export interface OrderEventSummary {
   id: number;
   title: string;
