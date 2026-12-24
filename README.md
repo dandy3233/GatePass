@@ -187,13 +187,25 @@ docker-compose down -v     # stop containers and wipe database volume
 ```
 
 ### Local Frontend Development (Optional)
-Vite is preconfigured to proxy `/api`, `/media`, and `/admin` to `http://localhost:8000`:
+Vite is preconfigured (`vite --host`) to bind to your LAN IP and proxy `/api`, `/media`, and `/admin` to `http://localhost:8000`:
 
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
+
+### Testing on a Mobile Phone (LAN HTTPS & Camera QR Scanning)
+Browser camera access (`getUserMedia`) requires a secure origin (`https://` or `localhost`):
+
+1. Add your machine's LAN IP (for example `192.168.1.19`) to `.env`:
+   ```env
+   DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend,192.168.1.19
+   DJANGO_CSRF_TRUSTED_ORIGINS=http://localhost,https://localhost,http://127.0.0.1,https://127.0.0.1,http://192.168.1.19,https://192.168.1.19,http://localhost:5173,http://192.168.1.19:5173
+   TLS_SAN_IPS=127.0.0.1,192.168.1.19
+   ```
+2. Restart the stack (`docker-compose up --build -d`) and open `https://<YOUR_LAN_IP>` on your phone (accepting the self-signed dev certificate warning once).
+3. Alternatively, over USB debugging on Android, run `adb reverse tcp:80 tcp:80` and open `http://localhost` directly on the phone with zero certificate prompts.
 
 ---
 

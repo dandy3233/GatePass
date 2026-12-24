@@ -67,8 +67,12 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    environment:
+      TLS_SAN_IPS: ${TLS_SAN_IPS:-127.0.0.1}
+      TLS_SAN_DNS: ${TLS_SAN_DNS:-localhost}
     ports:
       - "${WEB_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
     volumes:
       - static_data:/usr/share/nginx/static:ro
       - media_data:/usr/share/nginx/media:ro
