@@ -2,7 +2,6 @@
 
 **Tagline:** *Discover Events. Get Tickets. Enter with Confidence.*
 
-Built for the **Brothers IT PLC — Full-Stack Developer Assessment**.
 
 ---
 
