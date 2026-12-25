@@ -16,6 +16,7 @@ export interface OrganizerEventFormPayload {
   description: string;
   category: EventCategory;
   venue: string;
+  venue_map_url?: string;
   city: string;
   starts_at: string;
   ends_at: string;
@@ -32,6 +33,8 @@ function buildEventFormData(payload: Partial<OrganizerEventFormPayload>): FormDa
   if (payload.description !== undefined) formData.append("description", payload.description);
   if (payload.category !== undefined) formData.append("category", payload.category);
   if (payload.venue !== undefined) formData.append("venue", payload.venue);
+  if (payload.venue_map_url !== undefined)
+    formData.append("venue_map_url", payload.venue_map_url);
   if (payload.city !== undefined) formData.append("city", payload.city);
   if (payload.starts_at !== undefined) formData.append("starts_at", payload.starts_at);
   if (payload.ends_at !== undefined) formData.append("ends_at", payload.ends_at);

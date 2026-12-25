@@ -40,6 +40,7 @@ class Event(models.Model):
         db_index=True,
     )
     venue = models.CharField(max_length=200)
+    venue_map_url = models.URLField(max_length=500, blank=True, default="")
     city = models.CharField(max_length=100, default="Addis Ababa", db_index=True)
     starts_at = models.DateTimeField(db_index=True)
     ends_at = models.DateTimeField()

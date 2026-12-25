@@ -63,6 +63,7 @@ export interface PublicEvent {
   category: EventCategory;
   category_label: string;
   venue: string;
+  venue_map_url?: string;
   city: string;
   starts_at: string;
   ends_at: string;
@@ -85,6 +86,7 @@ export interface OrganizerEvent {
   category: EventCategory;
   category_label: string;
   venue: string;
+  venue_map_url?: string;
   city: string;
   starts_at: string;
   ends_at: string;

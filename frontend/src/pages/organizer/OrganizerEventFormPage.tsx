@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  ExternalLink,
   ImagePlus,
   MapPin,
   Save,
@@ -50,6 +51,15 @@ function buildEventSchema(isEditing: boolean) {
         .min(10, "Description must be at least 10 characters."),
       category: z.enum(["TECH", "MUSIC", "BUSINESS", "WORKSHOP", "EDUCATION", "CULTURE"]),
       venue: z.string().trim().min(2, "Venue is required.").max(200),
+      venueMapUrl: z
+        .string()
+        .trim()
+        .max(500, "Map link is too long.")
+        .refine(
+          (val) =>
+            !val || val.startsWith("https://") || val.startsWith("http://"),
+          { message: "Enter a valid URL starting with https:// (e.g. Google Maps link)." }
+        ),
       city: z.string().trim().min(2, "City is required.").max(100),
       startsAt: z.string().min(1, "Start date and time are required."),
       endsAt: z.string().min(1, "End date and time are required."),
@@ -125,6 +135,7 @@ export function OrganizerEventFormPage() {
       description: "",
       category: "TECH",
       venue: "",
+      venueMapUrl: "",
       city: "Addis Ababa",
       startsAt: "",
       endsAt: "",
@@ -147,6 +158,7 @@ export function OrganizerEventFormPage() {
       description: evt.description,
       category: evt.category,
       venue: evt.venue,
+      venueMapUrl: evt.venue_map_url ?? "",
       city: evt.city,
       startsAt: toEatInputDateTime(evt.starts_at),
       endsAt: toEatInputDateTime(evt.ends_at),
@@ -207,6 +219,7 @@ export function OrganizerEventFormPage() {
         description: values.description,
         category: values.category as EventCategory,
         venue: values.venue,
+        venue_map_url: values.venueMapUrl,
         city: values.city,
         starts_at: eatInputToIso(values.startsAt),
         ends_at: eatInputToIso(values.endsAt),
@@ -417,6 +430,51 @@ export function OrganizerEventFormPage() {
                 {errors.venue && (
                   <p className="mt-1 text-xs font-medium text-rose-600">
                     {errors.venue.message}
+                  </p>
+                )}
+              </div>
+
+              {/* Venue Map Link */}
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="evt-map-url"
+                    className="block text-sm font-semibold text-slate-700"
+                  >
+                    Google Maps Link{" "}
+                    <span className="font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <a
+                    href={
+                      watched.venueMapUrl?.trim()?.startsWith("http")
+                        ? watched.venueMapUrl.trim()
+                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                            `${watched.venue?.trim() || "Addis Ababa"} ${watched.city?.trim() || "Ethiopia"}`
+                          )}`
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    Test Map Link
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <input
+                  id="evt-map-url"
+                  type="url"
+                  placeholder="https://maps.google.com/?q=..."
+                  {...register("venueMapUrl")}
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:outline-none"
+                />
+                {errors.venueMapUrl ? (
+                  <p className="mt-1 text-xs font-medium text-rose-600">
+                    {errors.venueMapUrl.message}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Paste an exact Google Maps pin URL. If left blank, the event page automatically searches by venue and city.
                   </p>
                 )}
               </div>

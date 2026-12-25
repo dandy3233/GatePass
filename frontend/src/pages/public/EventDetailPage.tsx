@@ -322,7 +322,10 @@ export function EventDetailPage() {
                 <span className="truncate">{event.city}, Ethiopia</span>
                 <span>&bull;</span>
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery}`}
+                  href={
+                    event.venue_map_url?.trim() ||
+                    `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-indigo-700 hover:underline"

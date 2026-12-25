@@ -36,6 +36,7 @@ class PublicEventSerializer(serializers.ModelSerializer):
             "category",
             "category_label",
             "venue",
+            "venue_map_url",
             "city",
             "starts_at",
             "ends_at",
@@ -88,6 +89,7 @@ class OrganizerEventSerializer(serializers.ModelSerializer):
             "category",
             "category_label",
             "venue",
+            "venue_map_url",
             "city",
             "starts_at",
             "ends_at",
@@ -141,6 +143,9 @@ class OrganizerEventWriteSerializer(serializers.Serializer):
     description = serializers.CharField(min_length=10)
     category = serializers.ChoiceField(choices=Event.Category.choices, default=Event.Category.TECH)
     venue = serializers.CharField(max_length=200, min_length=2)
+    venue_map_url = serializers.URLField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
     city = serializers.CharField(max_length=100, default="Addis Ababa")
     starts_at = serializers.DateTimeField()
     ends_at = serializers.DateTimeField()
