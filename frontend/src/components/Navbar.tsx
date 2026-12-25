@@ -36,9 +36,11 @@ export function Navbar() {
           to="/"
           className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-indigo-700"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-700 to-violet-700 text-white shadow-sm">
-            <Ticket className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo-mark.png"
+            alt="GatePass"
+            className="h-10 w-10 object-contain"
+          />
           <div>
             <span className="text-lg font-extrabold tracking-tight text-slate-900">
               GatePass

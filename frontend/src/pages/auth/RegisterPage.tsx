@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Lock, Mail, Ticket, User as UserIcon } from "lucide-react";
+import { ArrowRight, Lock, Mail, User as UserIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
@@ -83,9 +83,11 @@ export function RegisterPage() {
       <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-14 sm:px-6">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-7 shadow-sm sm:p-8">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-700 text-white">
-              <Ticket className="h-5 w-5" />
-            </div>
+            <img
+              src="/logo-mark.png"
+              alt="GatePass"
+              className="h-10 w-10 object-contain"
+            />
             <div>
               <h1 className="text-xl font-bold text-slate-900">Create Attendee Account</h1>
               <p className="text-xs text-slate-500">

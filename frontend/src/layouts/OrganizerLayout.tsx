@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Ticket,
   X,
 } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
@@ -32,9 +31,11 @@ export function OrganizerLayout({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col justify-between p-5">
       <div>
         <Link to="/" className="flex items-center gap-2.5 px-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-700 to-violet-700 text-white shadow-sm">
-            <Ticket className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo-mark.png"
+            alt="GatePass"
+            className="h-9 w-9 object-contain"
+          />
           <div>
             <span className="text-base font-extrabold tracking-tight text-slate-900">
               GatePass
@@ -104,9 +105,11 @@ export function OrganizerLayout({ children }: { children: ReactNode }) {
       <div className="flex flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
           <Link to="/organizer" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-700 text-white">
-              <Ticket className="h-4 w-4" />
-            </div>
+            <img
+              src="/logo-mark.png"
+              alt="GatePass"
+              className="h-8 w-8 object-contain"
+            />
             <span className="font-bold text-slate-900">Organizer Studio</span>
           </Link>
           <button
