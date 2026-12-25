@@ -15,7 +15,8 @@ export async function fetchCurrentUser(): Promise<User | null> {
 }
 
 export async function loginUser(payload: {
-  email: string;
+  identifier?: string;
+  email?: string;
   password: string;
 }): Promise<User> {
   await ensureCsrfCookie();
@@ -25,11 +26,33 @@ export async function loginUser(payload: {
 
 export async function registerAttendee(payload: {
   email: string;
+  phone_number?: string;
   full_name: string;
   password: string;
 }): Promise<User> {
   await ensureCsrfCookie();
   const response = await apiClient.post<AuthUserResponse>("/auth/register/", payload);
+  return response.data.user;
+}
+
+export async function phoneCheckoutAuth(payload: {
+  full_name: string;
+  email?: string;
+  phone_number: string;
+  password?: string;
+}): Promise<User> {
+  await ensureCsrfCookie();
+  const response = await apiClient.post<AuthUserResponse>(
+    "/auth/phone-checkout/",
+    payload
+  );
+  return response.data.user;
+}
+
+export async function setAccountPassword(password: string): Promise<User> {
+  const response = await apiClient.post<AuthUserResponse>("/auth/set-password/", {
+    password,
+  });
   return response.data.user;
 }
 

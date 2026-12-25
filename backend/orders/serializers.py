@@ -88,3 +88,4 @@ class SimulatedPaymentSerializer(serializers.Serializer):
     """Input payload for simulated payment outcome."""
 
     outcome = serializers.ChoiceField(choices=["SUCCEED", "FAIL"], default="SUCCEED")
+    delivery_email = serializers.EmailField(required=False, allow_blank=True)

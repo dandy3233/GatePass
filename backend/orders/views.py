@@ -6,6 +6,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import User
 from accounts.permissions import IsAttendee, IsAttendeeOwner
 from orders.models import Order
 from orders.serializers import (
@@ -14,6 +15,7 @@ from orders.serializers import (
     SimulatedPaymentSerializer,
 )
 from orders.services import create_reservation, process_simulated_payment
+from tickets.email_delivery import send_ticket_delivery_email
 
 
 class OrderListCreateView(generics.ListCreateAPIView):
@@ -103,10 +105,32 @@ class OrderPayView(APIView):
             outcome=serializer.validated_data["outcome"],
         )
         refreshed = (
-            Order.objects.select_related("event")
+            Order.objects.select_related("event", "event__organizer", "attendee")
             .prefetch_related("tickets")
             .get(pk=result.order.pk)
         )
+
+        delivery_email = (serializer.validated_data.get("delivery_email") or "").strip().lower()
+        if (
+            result.succeeded
+            and delivery_email
+            and request.user.email.endswith("@attendee.gatepass.et")
+            and not User.objects.filter(email__iexact=delivery_email)
+            .exclude(pk=request.user.pk)
+            .exists()
+        ):
+            request.user.email = delivery_email
+            request.user.save(update_fields=["email", "updated_at"])
+            refreshed.attendee.email = delivery_email
+
+        email_delivery = None
+        if result.succeeded:
+            email_delivery = send_ticket_delivery_email(
+                order=refreshed,
+                tickets=result.tickets,
+                recipient_email=delivery_email or refreshed.attendee.email,
+            )
+
         return Response(
             {
                 "succeeded": result.succeeded,
@@ -116,6 +140,7 @@ class OrderPayView(APIView):
                     if result.succeeded
                     else "Simulated payment was declined. Reserved tickets have been released."
                 ),
+                "email_delivery": email_delivery,
                 "order": OrderSerializer(refreshed, context={"request": request}).data,
             },
             status=status.HTTP_200_OK,

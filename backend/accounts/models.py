@@ -4,6 +4,8 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 
+from accounts.utils import normalize_phone_number
+
 
 class UserManager(BaseUserManager["User"]):
     """Manager for email-authenticated GatePass users."""
@@ -24,8 +26,13 @@ class UserManager(BaseUserManager["User"]):
             raise ValueError("Full name is required.")
 
         normalized_email = self.normalize_email(email).strip().lower()
+        raw_phone = extra_fields.pop("phone_number", None)
+        normalized_phone = (
+            normalize_phone_number(raw_phone) if raw_phone and str(raw_phone).strip() else None
+        )
         user = self.model(
             email=normalized_email,
+            phone_number=normalized_phone,
             full_name=full_name.strip(),
             role=role,
             **extra_fields,
@@ -79,6 +86,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         DOOR_STAFF = "DOOR_STAFF", "Door Staff"
 
     email = models.EmailField(unique=True, max_length=255, db_index=True)
+    phone_number = models.CharField(
+        max_length=20,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+    )
     full_name = models.CharField(max_length=150)
     role = models.CharField(
         max_length=20,
@@ -102,6 +116,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     def save(self, *args, **kwargs) -> None:
         if self.email:
             self.email = self.email.strip().lower()
+        if self.phone_number and self.phone_number.strip():
+            self.phone_number = normalize_phone_number(self.phone_number)
+        else:
+            self.phone_number = None
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:

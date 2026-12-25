@@ -154,6 +154,7 @@ Key variables:
 - `DJANGO_SECURE_COOKIES`: Keep `False` on local HTTP `http://localhost`, set `True` behind HTTPS termination.
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_HOST_PORT` (defaults to `5436` on host to avoid colliding with local PostgreSQL on `5432`).
 - `WEB_PORT`: Host port exposed by Nginx (defaults to `80`).
+- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`: Optional SMTP configuration for delivering ticket QR PNGs and ticket numbers to attendees' registered emails (defaults to Django console email backend when `EMAIL_HOST` is blank).
 
 ---
 
@@ -238,14 +239,14 @@ Safety rules:
 
 Available after running `python manage.py seed_demo` (development environment only):
 
-| Role | Email | Password |
-| --- | --- | --- |
-| **Organizer 1** | `organizer1@gatepass.et` | `GatePassDemo2026!` |
-| **Organizer 2** | `organizer2@gatepass.et` | `GatePassDemo2026!` |
-| **Attendee 1** | `attendee1@gatepass.et` | `GatePassDemo2026!` |
-| **Attendee 2** | `attendee2@gatepass.et` | `GatePassDemo2026!` |
-| **Door Staff 1** | `staff1@gatepass.et` | `GatePassDemo2026!` |
-| **Door Staff 2** | `staff2@gatepass.et` | `GatePassDemo2026!` |
+| Role | Email | Phone | Password |
+| --- | --- | --- | --- |
+| **Organizer 1** | `organizer1@gatepass.et` | `+251911000101` | `GatePassDemo2026!` |
+| **Organizer 2** | `organizer2@gatepass.et` | `+251911000102` | `GatePassDemo2026!` |
+| **Attendee 1** | `attendee1@gatepass.et` | `+251911000201` | `GatePassDemo2026!` |
+| **Attendee 2** | `attendee2@gatepass.et` | `+251911000202` | `GatePassDemo2026!` |
+| **Door Staff 1** | `staff1@gatepass.et` | `+251911000301` | `GatePassDemo2026!` |
+| **Door Staff 2** | `staff2@gatepass.et` | `+251911000302` | `GatePassDemo2026!` |
 
 ---
 
@@ -261,7 +262,9 @@ All responses use JSON. Session cookies (`sessionid` + `csrftoken`) are used for
 | `GET` | `/api/v1/health/` | Public | Check API & PostgreSQL status |
 | `GET` | `/api/v1/auth/csrf/` | Public | Set `csrftoken` cookie |
 | `POST` | `/api/v1/auth/register/` | Public | Register `ATTENDEE` account & start session |
-| `POST` | `/api/v1/auth/login/` | Public | Log in & start session |
+| `POST` | `/api/v1/auth/login/` | Public | Log in by email or phone number & start session |
+| `POST` | `/api/v1/auth/phone-checkout/` | Public | Quick attendee onboarding by Ethiopian phone number (`+251`) |
+| `POST` | `/api/v1/auth/set-password/` | Authenticated | Set a password for phone-onboarded attendees |
 | `POST` | `/api/v1/auth/logout/` | Authenticated | End current session |
 | `GET` | `/api/v1/auth/me/` | Authenticated | Get active user profile |
 

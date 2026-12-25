@@ -305,9 +305,7 @@ export function EventDetailPage() {
                       {reserveMutation.isPending
                         ? "Reserving Seats..."
                         : Number(event.ticket_price) === 0
-                          ? user
-                            ? "Claim Free Pass"
-                            : "Sign In to Claim Free Pass"
+                          ? "Claim Free Pass"
                           : user
                             ? "Reserve Tickets & Checkout"
                             : "Sign In to Reserve Tickets"}

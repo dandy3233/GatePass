@@ -24,10 +24,12 @@ export async function fetchOrderDetail(id: number | string): Promise<Order> {
 
 export async function payOrder(
   orderId: number | string,
-  outcome: "SUCCEED" | "FAIL"
+  outcome: "SUCCEED" | "FAIL",
+  deliveryEmail?: string
 ): Promise<PaymentResponse> {
   const response = await apiClient.post<PaymentResponse>(`/orders/${orderId}/pay/`, {
     outcome,
+    ...(deliveryEmail?.trim() ? { delivery_email: deliveryEmail.trim() } : {}),
   });
   return response.data;
 }

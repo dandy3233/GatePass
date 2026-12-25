@@ -3,6 +3,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -93,6 +94,20 @@ class OrderAndTicketApiTests(APITestCase):
         self.assertEqual(pay_res.status_code, status.HTTP_200_OK)
         self.assertTrue(pay_res.data["succeeded"])
         self.assertEqual(len(pay_res.data["order"]["tickets"]), 2)
+        self.assertTrue(pay_res.data["email_delivery"]["sent"])
+        self.assertEqual(pay_res.data["email_delivery"]["recipient"], self.attendee_a.email)
+
+        # Verify QR PNG images + ticket numbers were delivered to attendee's registered email
+        self.assertEqual(len(mail.outbox), 1)
+        sent_msg = mail.outbox[0]
+        self.assertEqual(sent_msg.to, [self.attendee_a.email])
+        for issued in pay_res.data["order"]["tickets"]:
+            self.assertIn(issued["code"], sent_msg.body)
+        png_attachments = [
+            att for att in sent_msg.attachments if getattr(att, "get_content_type", lambda: "")() == "image/png"
+        ]
+        # Each ticket gets 1 inline CID PNG + 1 downloadable PNG attachment
+        self.assertEqual(len(png_attachments), 4)
 
         tickets_res = self.client.get(reverse("ticket-list"))
         self.assertEqual(tickets_res.status_code, status.HTTP_200_OK)
@@ -158,3 +173,23 @@ class OrderAndTicketApiTests(APITestCase):
         )
         self.assertEqual(pay_res.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(pay_res.data["code"], "RESERVATION_EXPIRED")
+
+    def test_failed_payment_does_not_send_qr_delivery_email(self) -> None:
+        self.client.force_authenticate(user=self.attendee_a)
+        order_res = self.client.post(
+            reverse("order-list-create"),
+            {"event_id": self.event.id, "quantity": 1, "idempotency_key": "fail-mail"},
+            format="json",
+        )
+        order_id = order_res.data["id"]
+        mail.outbox.clear()
+
+        fail_res = self.client.post(
+            reverse("order-pay", args=[order_id]),
+            {"outcome": "FAIL"},
+            format="json",
+        )
+        self.assertEqual(fail_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(fail_res.data["succeeded"])
+        self.assertIsNone(fail_res.data["email_delivery"])
+        self.assertEqual(len(mail.outbox), 0)

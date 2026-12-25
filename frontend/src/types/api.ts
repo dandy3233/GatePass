@@ -26,9 +26,11 @@ export type CheckInRefusalReason =
 export interface User {
   id: number;
   email: string;
+  phone_number: string | null;
   full_name: string;
   role: UserRole;
   is_active: boolean;
+  has_password?: boolean;
   created_at: string;
 }
 
@@ -199,10 +201,20 @@ export interface Order {
   updated_at: string;
 }
 
+export interface EmailDeliveryStatus {
+  sent: boolean;
+  recipient: string | null;
+  from_email?: string;
+  is_console_backend?: boolean;
+  reason?: string;
+  error?: string;
+}
+
 export interface PaymentResponse {
   succeeded: boolean;
   payment_status: PaymentStatus;
   detail: string;
+  email_delivery?: EmailDeliveryStatus | null;
   order: Order;
 }
 

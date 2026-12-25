@@ -9,7 +9,9 @@ import {
   fetchCurrentUser,
   loginUser,
   logoutUser,
+  phoneCheckoutAuth,
   registerAttendee,
+  setAccountPassword,
 } from "../api/auth";
 import { ensureCsrfCookie } from "../api/client";
 import type { User, UserRole } from "../types/api";
@@ -17,12 +19,24 @@ import type { User, UserRole } from "../types/api";
 interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
-  login: (payload: { email: string; password: string }) => Promise<User>;
+  login: (payload: {
+    identifier?: string;
+    email?: string;
+    password: string;
+  }) => Promise<User>;
   register: (payload: {
     email: string;
+    phone_number?: string;
     full_name: string;
     password: string;
   }) => Promise<User>;
+  phoneCheckoutSignIn: (payload: {
+    full_name: string;
+    email?: string;
+    phone_number: string;
+    password?: string;
+  }) => Promise<User>;
+  savePassword: (password: string) => Promise<User>;
   logout: () => Promise<void>;
   isLoggingOut: boolean;
 }
@@ -71,15 +85,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  const phoneAuthMutation = useMutation({
+    mutationFn: phoneCheckoutAuth,
+    onSuccess: (authenticatedUser) => {
+      queryClient.setQueryData(["auth", "me"], authenticatedUser);
+    },
+  });
+
+  const savePasswordMutation = useMutation({
+    mutationFn: setAccountPassword,
+    onSuccess: (updatedUser) => {
+      queryClient.setQueryData(["auth", "me"], updatedUser);
+    },
+  });
+
   const logoutMutation = useMutation({
     mutationFn: logoutUser,
     onSuccess: () => {
       queryClient.setQueryData(["auth", "me"], null);
       queryClient.cancelQueries({
-        predicate: (query) => query.queryKey[0] !== "public-events" && query.queryKey[0] !== "auth",
+        predicate: (query) =>
+          query.queryKey[0] !== "public-events" && query.queryKey[0] !== "auth",
       });
       queryClient.removeQueries({
-        predicate: (query) => query.queryKey[0] !== "public-events" && query.queryKey[0] !== "auth",
+        predicate: (query) =>
+          query.queryKey[0] !== "public-events" && query.queryKey[0] !== "auth",
       });
       queryClient.invalidateQueries({ queryKey: ["public-events"] });
     },
@@ -92,6 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         login: loginMutation.mutateAsync,
         register: registerMutation.mutateAsync,
+        phoneCheckoutSignIn: phoneAuthMutation.mutateAsync,
+        savePassword: savePasswordMutation.mutateAsync,
         logout: logoutMutation.mutateAsync,
         isLoggingOut: logoutMutation.isPending,
       }}

@@ -17,6 +17,7 @@ import { fetchOrderDetail, payOrder } from "../../api/orders";
 import { ErrorAlert } from "../../components/Feedback";
 import { StatusBadge } from "../../components/StatusBadge";
 import { PublicLayout } from "../../layouts/PublicLayout";
+import type { EmailDeliveryStatus } from "../../types/api";
 import { formatETB, formatEatDateTime } from "../../utils/format";
 
 function formatRemainingSeconds(totalSeconds: number): string {
@@ -30,6 +31,7 @@ export function CheckoutPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const queryClient = useQueryClient();
   const [payError, setPayError] = useState<string | null>(null);
+  const [emailDelivery, setEmailDelivery] = useState<EmailDeliveryStatus | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const clockOffsetRef = useRef<number>(0);
 
@@ -66,6 +68,7 @@ export function CheckoutPage() {
     mutationFn: (outcome: "SUCCEED" | "FAIL") => payOrder(orderId!, outcome),
     onSuccess: (res) => {
       setPayError(null);
+      setEmailDelivery(res.email_delivery ?? null);
       queryClient.setQueryData(["attendee", "order", orderId], res.order);
       queryClient.invalidateQueries({ queryKey: ["attendee", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["attendee", "tickets"] });
@@ -219,6 +222,13 @@ export function CheckoutPage() {
                         Your {order.tickets.length} individual QR-code ticket
                         {order.tickets.length === 1 ? " is" : "s are"} ready for event entry.
                       </p>
+                      {emailDelivery?.sent && emailDelivery.recipient && (
+                        <p className="mt-1.5 text-xs font-semibold text-emerald-900">
+                          {emailDelivery.is_console_backend
+                            ? `QR code & ticket number prepared for ${emailDelivery.recipient} (dev console mail; set SMTP in .env for inbox delivery).`
+                            : `QR code & ticket number sent to ${emailDelivery.recipient}.`}
+                        </p>
+                      )}
                     </div>
                   </div>
 

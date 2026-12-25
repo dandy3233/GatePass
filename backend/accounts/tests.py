@@ -1,6 +1,7 @@
 """Tests for custom User model, session authentication, CSRF, and role permissions."""
 
 from types import SimpleNamespace
+from django.core import mail
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APIRequestFactory, APITestCase
@@ -51,6 +52,9 @@ class AuthenticationAndRoleTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(res.data["user"]["email"], "newuser@gatepass.et")
         self.assertEqual(res.data["user"]["role"], User.Role.ATTENDEE)
+        self.assertTrue(res.data["email_delivery"]["sent"])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["newuser@gatepass.et"])
 
         me_res = self.client.get(self.me_url)
         self.assertEqual(me_res.status_code, status.HTTP_200_OK)
@@ -158,3 +162,87 @@ class AuthenticationAndRoleTests(APITestCase):
         owned_order = SimpleNamespace(attendee_id=attendee.id)
         self.assertTrue(IsAttendeeOwner().has_object_permission(req_att, None, owned_order))
         self.assertFalse(IsAttendeeOwner().has_object_permission(req_org, None, owned_order))
+
+    def test_phone_login_accepts_normalized_ethiopian_formats(self) -> None:
+        attendee = User.objects.create_user(
+            email="phoneuser@gatepass.et",
+            phone_number="0911223344",
+            full_name="Phone Attendee",
+            password="StrongPassword123!",
+            role=User.Role.ATTENDEE,
+        )
+        self.assertEqual(attendee.phone_number, "+251911223344")
+
+        for variant in ["911223344", "0911223344", "+251911223344"]:
+            res = self.client.post(
+                self.login_url,
+                {"identifier": variant, "password": "StrongPassword123!"},
+                format="json",
+            )
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            self.assertEqual(res.data["user"]["id"], attendee.id)
+            self.client.post(self.logout_url)
+
+    def test_phone_checkout_creates_attendee_and_blocks_account_takeover(self) -> None:
+        phone_auth_url = reverse("auth-phone-checkout")
+        set_pw_url = reverse("auth-set-password")
+
+        # 1. New phone checkout creates ATTENDEE and starts session
+        res = self.client.post(
+            phone_auth_url,
+            {
+                "full_name": "Hanna Kebede",
+                "email": "hanna.phone@gatepass.et",
+                "phone_number": "912345678",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data["user"]["role"], User.Role.ATTENDEE)
+        self.assertEqual(res.data["user"]["phone_number"], "+251912345678")
+        self.assertFalse(res.data["user"]["has_password"])
+
+        # 2. Attendee can set a password and log in later by phone
+        pw_res = self.client.post(
+            set_pw_url, {"password": "NewStrongPassword123!"}, format="json"
+        )
+        self.assertEqual(pw_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(pw_res.data["user"]["has_password"])
+        self.client.post(self.logout_url)
+
+        # 3. Attempting phone checkout on a password-protected account without password returns 409 PASSWORD_REQUIRED
+        blocked = self.client.post(
+            phone_auth_url,
+            {
+                "full_name": "Hanna Kebede",
+                "phone_number": "0912345678",
+            },
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(blocked.data["code"], "PASSWORD_REQUIRED")
+
+        # 4. Supplying the right password authenticates cleanly
+        ok_res = self.client.post(
+            phone_auth_url,
+            {
+                "full_name": "Hanna Kebede",
+                "phone_number": "+251912345678",
+                "password": "NewStrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.client.post(self.logout_url)
+
+        # 5. Organizer account cannot be accessed through phone checkout
+        org_block = self.client.post(
+            phone_auth_url,
+            {
+                "full_name": "Organizer",
+                "email": self.organizer.email,
+                "phone_number": "911998877",
+            },
+            format="json",
+        )
+        self.assertEqual(org_block.status_code, status.HTTP_403_FORBIDDEN)

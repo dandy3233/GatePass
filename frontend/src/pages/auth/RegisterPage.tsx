@@ -13,6 +13,7 @@ const registerSchema = z
   .object({
     full_name: z.string().min(2, "Full name must be at least 2 characters."),
     email: z.string().email("Enter a valid email address."),
+    phone_number: z.string().optional(),
     password: z.string().min(8, "Password must be at least 8 characters."),
     confirmPassword: z.string().min(8, "Please confirm your password."),
   })
@@ -44,6 +45,7 @@ export function RegisterPage() {
     defaultValues: {
       full_name: "",
       email: "",
+      phone_number: "",
       password: "",
       confirmPassword: "",
     },
@@ -62,6 +64,7 @@ export function RegisterPage() {
       const created = await registerAccount({
         full_name: values.full_name,
         email: values.email,
+        phone_number: values.phone_number?.trim() || undefined,
         password: values.password,
       });
       const dest = isSafeInternalPath(nextParam)
@@ -146,6 +149,28 @@ export function RegisterPage() {
                   {errors.email.message}
                 </p>
               )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-phone"
+                className="block text-sm font-semibold text-slate-700"
+              >
+                Phone Number <span className="font-normal text-slate-400">(Optional)</span>
+              </label>
+              <div className="mt-1.5 flex overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/20">
+                <span className="flex items-center border-r border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600">
+                  +251
+                </span>
+                <input
+                  id="reg-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="911223344"
+                  {...register("phone_number")}
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none"
+                />
+              </div>
             </div>
 
             <div>

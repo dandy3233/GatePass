@@ -1,29 +1,26 @@
-import { useEffect, useRef, useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  Building2,
   CheckCircle2,
   Clock,
   Lock,
-  Mail,
-  ShieldCheck,
-  Smartphone,
   Ticket,
-  User as UserIcon,
-  Wallet,
   X,
   XCircle,
 } from "lucide-react";
-import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
-import { z } from "zod";
 import { parseApiError } from "../api/client";
 import { createOrderReservation, payOrder } from "../api/orders";
 import { getRoleHomeRoute, useAuth } from "../hooks/useAuth";
-import type { Order, PublicEvent } from "../types/api";
+import type { EmailDeliveryStatus, Order, PublicEvent } from "../types/api";
 import { formatETB } from "../utils/format";
+import {
+  AwashBankLogo,
+  CbeBirrLogo,
+  MPesaLogo,
+  TelebirrLogo,
+} from "./BankLogos";
 import { ErrorAlert } from "./Feedback";
 
 interface TicketCheckoutModalProps {
@@ -35,32 +32,26 @@ interface TicketCheckoutModalProps {
   onOrderUpdated: () => void;
 }
 
-const signInSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(1, "Password is required."),
-});
+type SimulatedBank = "Telebirr" | "CBE Birr" | "M-Pesa" | "Awash Bank";
 
-const registerSchema = z.object({
-  full_name: z.string().min(2, "Full name must be at least 2 characters."),
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(8, "Password must be at least 8 characters."),
-});
-
-type SignInFormValues = z.infer<typeof signInSchema>;
-type RegisterFormValues = z.infer<typeof registerSchema>;
-type SimulatedMethod = "Telebirr" | "CBE Birr" | "M-Pesa" | "Awash Bank";
-
-const PAYMENT_METHODS: Array<{
-  id: SimulatedMethod;
+const BANK_OPTIONS: Array<{
+  id: SimulatedBank;
   label: string;
-  accent: string;
-  icon: typeof Smartphone;
+  Logo: () => React.JSX.Element;
 }> = [
-  { id: "Telebirr", label: "Telebirr", accent: "text-sky-600", icon: Smartphone },
-  { id: "CBE Birr", label: "CBE Birr", accent: "text-amber-700", icon: Building2 },
-  { id: "M-Pesa", label: "M-Pesa", accent: "text-emerald-600", icon: Wallet },
-  { id: "Awash Bank", label: "Awash Bank", accent: "text-indigo-700", icon: Building2 },
+  { id: "Telebirr", label: "Telebirr", Logo: TelebirrLogo },
+  { id: "CBE Birr", label: "CBE Birr", Logo: CbeBirrLogo },
+  { id: "M-Pesa", label: "M-Pesa", Logo: MPesaLogo },
+  { id: "Awash Bank", label: "Awash Bank", Logo: AwashBankLogo },
 ];
+
+function stripCountryPrefix(phone: string | null | undefined): string {
+  if (!phone) return "";
+  if (phone.startsWith("+251")) return phone.slice(4);
+  if (phone.startsWith("251")) return phone.slice(3);
+  if (phone.startsWith("0")) return phone.slice(1);
+  return phone;
+}
 
 function formatCountdown(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
@@ -77,35 +68,54 @@ export function TicketCheckoutModal({
   onClose,
   onOrderUpdated,
 }: TicketCheckoutModalProps) {
-  const { user, login, register: registerAttendee } = useAuth();
+  const { user, login, phoneCheckoutSignIn, savePassword } = useAuth();
   const queryClient = useQueryClient();
 
-  const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [order, setOrder] = useState<Order | null>(initialOrder);
+  const [selectedBank, setSelectedBank] = useState<SimulatedBank>("Telebirr");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phoneInput, setPhoneInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
+  const [isExistingLoginMode, setIsExistingLoginMode] = useState(false);
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+
+  const [newAccountPassword, setNewAccountPassword] = useState("");
+  const [passwordSavedMessage, setPasswordSavedMessage] = useState<string | null>(null);
+  const [emailDelivery, setEmailDelivery] = useState<EmailDeliveryStatus | null>(null);
+
   const [modalError, setModalError] = useState<string | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState<SimulatedMethod>("Telebirr");
+  const [isSubmittingFlow, setIsSubmittingFlow] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+
   const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
   const clockOffsetRef = useRef<number>(0);
 
   const isFreeEvent = Number(event.ticket_price) === 0;
   const totalAmount = Number(event.ticket_price) * quantity;
 
-  const loginForm = useForm<SignInFormValues>({
-    resolver: zodResolver(signInSchema),
-    defaultValues: { email: "", password: "" },
-  });
-
-  const registerForm = useForm<RegisterFormValues>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: { full_name: "", email: "", password: "" },
-  });
-
   useEffect(() => {
     setOrder(initialOrder);
     setModalError(null);
+    setShowPasswordPrompt(false);
+    setIsExistingLoginMode(false);
+    setPasswordInput("");
+    setNewAccountPassword("");
+    setPasswordSavedMessage(null);
+    setEmailDelivery(null);
     idempotencyKeyRef.current = crypto.randomUUID();
   }, [initialOrder, open, event.id, quantity]);
+
+  useEffect(() => {
+    if (user) {
+      setFullName((prev) => prev || user.full_name || "");
+      setEmail((prev) =>
+        prev || (user.email.endsWith("@attendee.gatepass.et") ? "" : user.email)
+      );
+      setPhoneInput((prev) => prev || stripCountryPrefix(user.phone_number));
+    }
+  }, [user, open]);
 
   useEffect(() => {
     if (!order) {
@@ -131,34 +141,20 @@ export function TicketCheckoutModal({
     return () => window.clearInterval(timer);
   }, [order]);
 
-  const reserveMutation = useMutation({
-    mutationFn: () =>
-      createOrderReservation({
-        event_id: event.id,
-        quantity,
-        idempotency_key: idempotencyKeyRef.current,
-      }),
-    onSuccess: (createdOrder) => {
-      setModalError(null);
-      setOrder(createdOrder);
-      idempotencyKeyRef.current = crypto.randomUUID();
-      onOrderUpdated();
-    },
-    onError: (err) => {
-      const parsed = parseApiError(err, "Unable to reserve tickets.");
-      if (parsed.code === "IDEMPOTENCY_CONFLICT") {
-        idempotencyKeyRef.current = crypto.randomUUID();
-      }
-      setModalError(parsed.message);
-      onOrderUpdated();
-    },
-  });
-
   const payMutation = useMutation({
-    mutationFn: (outcome: "SUCCEED" | "FAIL") => payOrder(order!.id, outcome),
+    mutationFn: ({
+      orderId,
+      outcome,
+      deliveryEmail,
+    }: {
+      orderId: number;
+      outcome: "SUCCEED" | "FAIL";
+      deliveryEmail?: string;
+    }) => payOrder(orderId, outcome, deliveryEmail),
     onSuccess: (res) => {
       setModalError(null);
       setOrder(res.order);
+      setEmailDelivery(res.email_delivery ?? null);
       queryClient.invalidateQueries({ queryKey: ["attendee", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["attendee", "tickets"] });
       onOrderUpdated();
@@ -169,11 +165,7 @@ export function TicketCheckoutModal({
     },
   });
 
-  const isBusy =
-    loginForm.formState.isSubmitting ||
-    registerForm.formState.isSubmitting ||
-    reserveMutation.isPending ||
-    payMutation.isPending;
+  const isBusy = isSubmittingFlow || payMutation.isPending;
 
   useEffect(() => {
     if (!open) return;
@@ -192,39 +184,132 @@ export function TicketCheckoutModal({
     order?.effective_status === "EXPIRED" ||
     (order?.effective_status === "PENDING" && remainingSeconds === 0);
 
-  const handleLoginAndReserve = async (values: SignInFormValues) => {
+  const handleCheckoutSubmit = async (outcome: "SUCCEED" | "FAIL") => {
     setModalError(null);
+    const trimmedDeliveryEmail = email.trim();
+
+    if (order && order.effective_status === "PENDING" && !isExpired) {
+      await payMutation.mutateAsync({
+        orderId: order.id,
+        outcome,
+        deliveryEmail: trimmedDeliveryEmail || undefined,
+      });
+      return;
+    }
+
+    setIsSubmittingFlow(true);
     try {
-      const authenticated = await login(values);
-      if (authenticated.role !== "ATTENDEE") {
-        setModalError(
-          `Signed in as ${authenticated.role.replace("_", " ")}. Only Attendee accounts can reserve tickets.`
-        );
-        return;
+      let activeUser = user;
+
+      if (!activeUser) {
+        if (isExistingLoginMode) {
+          if (!loginIdentifier.trim() || !passwordInput) {
+            setModalError("Enter your phone number (or email) and password.");
+            return;
+          }
+          activeUser = await login({
+            identifier: loginIdentifier.trim(),
+            password: passwordInput,
+          });
+        } else {
+          if (fullName.trim().length < 2) {
+            setModalError("Please enter attendee full name.");
+            return;
+          }
+          if (!phoneInput.trim()) {
+            setModalError("Please enter your Ethiopian mobile number (+251 9...).");
+            return;
+          }
+          activeUser = await phoneCheckoutSignIn({
+            full_name: fullName.trim(),
+            email: email.trim() || undefined,
+            phone_number: phoneInput.trim(),
+            password: showPasswordPrompt && passwordInput ? passwordInput : undefined,
+          });
+        }
+
+        if (activeUser.role !== "ATTENDEE") {
+          setModalError(
+            `Signed in as ${activeUser.role.replace("_", " ")}. Only Attendee accounts can purchase tickets.`
+          );
+          return;
+        }
       }
-      await reserveMutation.mutateAsync();
+
+      const reservedOrder = await createOrderReservation({
+        event_id: event.id,
+        quantity,
+        idempotency_key: idempotencyKeyRef.current,
+      });
+      idempotencyKeyRef.current = crypto.randomUUID();
+      setOrder(reservedOrder);
+      onOrderUpdated();
+
+      const paid = await payMutation.mutateAsync({
+        orderId: reservedOrder.id,
+        outcome,
+        deliveryEmail: trimmedDeliveryEmail || undefined,
+      });
+      setOrder(paid.order);
+      setEmailDelivery(paid.email_delivery ?? null);
     } catch (err) {
-      setModalError(parseApiError(err, "Invalid email or password.").message);
+      const parsed = parseApiError(err, "Unable to complete checkout.");
+      if (parsed.code === "IDEMPOTENCY_CONFLICT") {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
+      if (parsed.code === "PASSWORD_REQUIRED") {
+        setShowPasswordPrompt(true);
+      }
+      setModalError(parsed.message);
+      onOrderUpdated();
+    } finally {
+      setIsSubmittingFlow(false);
     }
   };
 
-  const handleRegisterAndReserve = async (values: RegisterFormValues) => {
+  const handleFormSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    handleCheckoutSubmit("SUCCEED");
+  };
+
+  const handleRetryAfterFailOrExpire = async () => {
     setModalError(null);
+    setIsSubmittingFlow(true);
     try {
-      await registerAttendee(values);
-      await reserveMutation.mutateAsync();
+      idempotencyKeyRef.current = crypto.randomUUID();
+      const reservedOrder = await createOrderReservation({
+        event_id: event.id,
+        quantity,
+        idempotency_key: idempotencyKeyRef.current,
+      });
+      idempotencyKeyRef.current = crypto.randomUUID();
+      setOrder(reservedOrder);
+      onOrderUpdated();
     } catch (err) {
-      setModalError(
-        parseApiError(err, "Unable to create attendee account.").message
-      );
+      setModalError(parseApiError(err, "Unable to reserve tickets.").message);
+    } finally {
+      setIsSubmittingFlow(false);
     }
   };
 
-  const handleRetryReserve = () => {
+  const handleSavePassword = async (e: FormEvent) => {
+    e.preventDefault();
     setModalError(null);
-    idempotencyKeyRef.current = crypto.randomUUID();
-    reserveMutation.mutate();
+    if (newAccountPassword.length < 8) {
+      setModalError("Password must be at least 8 characters.");
+      return;
+    }
+    try {
+      await savePassword(newAccountPassword);
+      setPasswordSavedMessage("Password saved! You can now sign in anytime with your phone number.");
+      setNewAccountPassword("");
+    } catch (err) {
+      setModalError(parseApiError(err, "Could not save password.").message);
+    }
   };
+
+  const showFormStage =
+    !order || (order.effective_status === "PENDING" && !isExpired);
 
   return (
     <div
@@ -261,11 +346,11 @@ export function TicketCheckoutModal({
           <p className="mt-1 text-xs text-slate-500">
             {isFreeEvent
               ? "Get your instant digital QR pass without payment"
-              : "Complete your reservation and simulated payment securely"}
+              : "Complete your purchase securely"}
           </p>
         </div>
 
-        {/* Event Summary Card */}
+        {/* Event & Total Summary Box */}
         <div className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/90 p-4">
           <div className="flex items-center justify-between gap-3 text-xs text-slate-600">
             <span className="truncate font-medium text-slate-700">{event.title}</span>
@@ -275,8 +360,10 @@ export function TicketCheckoutModal({
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3">
             <span className="text-sm font-semibold text-slate-700">Total Due</span>
-            <span className="text-lg font-extrabold tracking-tight text-indigo-800 tabular-nums">
-              {isFreeEvent ? "FREE PASS" : formatETB(order ? order.total_amount : totalAmount)}
+            <span className="text-xl font-extrabold tracking-tight text-indigo-800 tabular-nums">
+              {isFreeEvent
+                ? "FREE PASS"
+                : formatETB(order ? order.total_amount : totalAmount)}
             </span>
           </div>
         </div>
@@ -287,223 +374,12 @@ export function TicketCheckoutModal({
           </div>
         )}
 
-        {/* STEP 1: Unauthenticated Sign In / Quick Register */}
-        {!user && !order && (
-          <div className="mt-5">
-            <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError(null);
-                  setAuthTab("login");
-                }}
-                className={`rounded-lg py-2 text-xs font-bold transition ${
-                  authTab === "login"
-                    ? "bg-white text-indigo-800 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setModalError(null);
-                  setAuthTab("register");
-                }}
-                className={`rounded-lg py-2 text-xs font-bold transition ${
-                  authTab === "register"
-                    ? "bg-white text-indigo-800 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Create Attendee
-              </button>
-            </div>
-
-            {authTab === "login" ? (
-              <form
-                onSubmit={loginForm.handleSubmit(handleLoginAndReserve)}
-                className="mt-4 space-y-3.5"
-                noValidate
-              >
-                <div>
-                  <label
-                    htmlFor="modal-login-email"
-                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
-                  >
-                    Email <span className="text-rose-600">*</span>
-                  </label>
-                  <div className="relative mt-1">
-                    <Mail className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
-                    <input
-                      id="modal-login-email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="attendee@example.com"
-                      {...loginForm.register("email")}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                    />
-                  </div>
-                  {loginForm.formState.errors.email && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">
-                      {loginForm.formState.errors.email.message}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="modal-login-password"
-                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
-                  >
-                    Password <span className="text-rose-600">*</span>
-                  </label>
-                  <div className="relative mt-1">
-                    <Lock className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
-                    <input
-                      id="modal-login-password"
-                      type="password"
-                      autoComplete="current-password"
-                      placeholder="Enter your password"
-                      {...loginForm.register("password")}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                    />
-                  </div>
-                  {loginForm.formState.errors.password && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">
-                      {loginForm.formState.errors.password.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={isBusy}
-                    className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="flex-1 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60"
-                  >
-                    {isBusy ? "Reserving..." : "Sign In & Reserve"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form
-                onSubmit={registerForm.handleSubmit(handleRegisterAndReserve)}
-                className="mt-4 space-y-3.5"
-                noValidate
-              >
-                <div>
-                  <label
-                    htmlFor="modal-reg-name"
-                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
-                  >
-                    Full Name <span className="text-rose-600">*</span>
-                  </label>
-                  <div className="relative mt-1">
-                    <UserIcon className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
-                    <input
-                      id="modal-reg-name"
-                      type="text"
-                      autoComplete="name"
-                      placeholder="Enter attendee full name"
-                      {...registerForm.register("full_name")}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                    />
-                  </div>
-                  {registerForm.formState.errors.full_name && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">
-                      {registerForm.formState.errors.full_name.message}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="modal-reg-email"
-                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
-                  >
-                    Email <span className="text-slate-400 normal-case">(For QR Ticket Delivery)</span>
-                  </label>
-                  <div className="relative mt-1">
-                    <Mail className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
-                    <input
-                      id="modal-reg-email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="Email address"
-                      {...registerForm.register("email")}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                    />
-                  </div>
-                  {registerForm.formState.errors.email && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">
-                      {registerForm.formState.errors.email.message}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="modal-reg-password"
-                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
-                  >
-                    Password <span className="text-rose-600">*</span>
-                  </label>
-                  <div className="relative mt-1">
-                    <Lock className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
-                    <input
-                      id="modal-reg-password"
-                      type="password"
-                      autoComplete="new-password"
-                      placeholder="At least 8 characters"
-                      {...registerForm.register("password")}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                    />
-                  </div>
-                  {registerForm.formState.errors.password && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">
-                      {registerForm.formState.errors.password.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={isBusy}
-                    className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="flex-1 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60"
-                  >
-                    {isBusy ? "Creating..." : isFreeEvent ? "Continue to Claim" : "Continue to Pay"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Signed in as non-attendee (Organizer/Door Staff) */}
+        {/* Non-Attendee Warning */}
         {user && user.role !== "ATTENDEE" && (
           <div className="mt-5 space-y-4">
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               You are signed in as <strong>{user.role.replace("_", " ")}</strong>. Only
-              Attendee accounts can purchase tickets.
+              Attendee accounts can claim or purchase tickets.
             </div>
             <div className="flex gap-3">
               <button
@@ -524,87 +400,213 @@ export function TicketCheckoutModal({
           </div>
         )}
 
-        {/* Authenticated Attendee, reserving or retrying reservation */}
-        {user && user.role === "ATTENDEE" && !order && (
-          reserveMutation.isPending ? (
-            <div className="mt-5 flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-6 text-sm font-medium text-slate-600">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-700 border-t-transparent" />
-              Reserving your tickets...
-            </div>
-          ) : (
-            <div className="mt-5 flex gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isBusy}
-                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleRetryReserve}
-                disabled={isBusy}
-                className="flex-1 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
-              >
-                Reserve Seats
-              </button>
-            </div>
-          )
-        )}
+        {/* Active Form: Contact / Phone Login + Bank Cards / Free Pass */}
+        {(!user || user.role === "ATTENDEE") && showFormStage && (
+          <form onSubmit={handleFormSubmit} className="mt-5 space-y-3.5" noValidate>
+            {order && order.effective_status === "PENDING" && !isExpired && (
+              <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-amber-900">
+                <span className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Clock className="h-4 w-4 text-amber-600" />
+                  5-minute reservation hold
+                </span>
+                <span className="font-mono text-sm font-extrabold tabular-nums">
+                  {remainingSeconds !== null
+                    ? formatCountdown(remainingSeconds)
+                    : "05:00"}
+                </span>
+              </div>
+            )}
 
-        {/* STEP 2: Reservation Active (PENDING) */}
-        {order && order.effective_status === "PENDING" && !isExpired && (
-          <div className="mt-5 space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-amber-900">
-              <span className="flex items-center gap-2 text-xs font-semibold">
-                <Clock className="h-4 w-4 text-amber-600" />
-                5-minute hold expires in
-              </span>
-              <span className="font-mono text-sm font-extrabold tabular-nums">
-                {remainingSeconds !== null ? formatCountdown(remainingSeconds) : "05:00"}
-              </span>
-            </div>
+            {!user && isExistingLoginMode ? (
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-800">
+                    Sign In with Phone or Email
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExistingLoginMode(false);
+                      setModalError(null);
+                    }}
+                    className="text-xs font-semibold text-indigo-700 hover:underline"
+                  >
+                    Back to Attendee Form
+                  </button>
+                </div>
 
+                <div>
+                  <label
+                    htmlFor="modal-existing-id"
+                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
+                  >
+                    Phone Number or Email <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="modal-existing-id"
+                    type="text"
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    placeholder="0911000201 or attendee@gatepass.et"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-existing-pw"
+                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
+                  >
+                    Password <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="modal-existing-pw"
+                    type="password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="Enter your password"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label
+                    htmlFor="modal-full-name"
+                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
+                  >
+                    Full Name <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="modal-full-name"
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    readOnly={Boolean(user)}
+                    placeholder="Enter attendee full name"
+                    className={`mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none ${
+                      user ? "bg-slate-50 text-slate-600" : "bg-white"
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-email"
+                    className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
+                  >
+                    Email{" "}
+                    <span className="font-normal text-slate-400 normal-case">
+                      (For QR &amp; Number Ticket Delivery)
+                    </span>
+                  </label>
+                  <input
+                    id="modal-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email address"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="modal-phone"
+                      className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
+                    >
+                      Phone <span className="text-rose-600">*</span>
+                    </label>
+                    {isFreeEvent && (
+                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                        Limit: 1 Ticket Per Phone
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/20">
+                    <span className="flex items-center border-r border-slate-200 bg-slate-50 px-3.5 text-sm font-semibold text-slate-600">
+                      +251
+                    </span>
+                    <input
+                      id="modal-phone"
+                      type="tel"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      readOnly={Boolean(user && user.phone_number)}
+                      placeholder="9..."
+                      className={`w-full px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none ${
+                        user && user.phone_number ? "bg-slate-50 text-slate-600" : "bg-white"
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {!user && showPasswordPrompt && (
+                  <div>
+                    <label
+                      htmlFor="modal-inline-password"
+                      className="block text-[11px] font-bold tracking-wider text-slate-600 uppercase"
+                    >
+                      Password for Existing Account{" "}
+                      <span className="text-rose-600">*</span>
+                    </label>
+                    <div className="relative mt-1">
+                      <Lock className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-slate-400" />
+                      <input
+                        id="modal-inline-password"
+                        type="password"
+                        value={passwordInput}
+                        onChange={(e) => setPasswordInput(e.target.value)}
+                        placeholder="Enter your account password"
+                        className="w-full rounded-xl border border-indigo-300 bg-indigo-50/40 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Free Event Mint Box OR Paid Bank Logos */}
             {isFreeEvent ? (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-xs leading-relaxed text-emerald-900">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/85 p-4 text-xs leading-relaxed text-emerald-900">
                 <p className="flex items-center gap-1.5 font-bold text-emerald-800">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                   Instant Digital Pass Issuance
                 </p>
                 <p className="mt-1 text-emerald-800">
-                  No payment required. Your unique single-use digital QR pass will be
-                  issued immediately to <strong>{user?.email}</strong>.
+                  No payment or banking details needed. Your official single-use digital
+                  QR pass will be issued immediately to your GatePass account.
                 </p>
               </div>
             ) : (
               <div>
-                <p className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-                  Simulated Payment Method
-                </p>
                 <div className="grid grid-cols-4 gap-2">
-                  {PAYMENT_METHODS.map((method) => {
-                    const Icon = method.icon;
-                    const active = selectedMethod === method.id;
+                  {BANK_OPTIONS.map(({ id, label, Logo }) => {
+                    const active = selectedBank === id;
                     return (
                       <button
-                        key={method.id}
+                        key={id}
                         type="button"
-                        onClick={() => setSelectedMethod(method.id)}
-                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-center transition ${
+                        onClick={() => setSelectedBank(id)}
+                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border bg-white px-1.5 py-2.5 text-center transition ${
                           active
-                            ? "border-indigo-700 bg-indigo-50/70 ring-2 ring-indigo-600/20"
-                            : "border-slate-200 bg-white hover:bg-slate-50"
+                            ? "border-sky-600 ring-2 ring-sky-500/25 shadow-xs"
+                            : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                         }`}
                       >
-                        <Icon className={`h-5 w-5 ${method.accent}`} />
+                        <Logo />
                         <span className="text-[11px] font-semibold text-slate-800">
-                          {method.label}
+                          {label}
                         </span>
                       </button>
                     );
                   })}
                 </div>
+                <p className="mt-1.5 text-center text-[11px] text-slate-400">
+                  Simulated local payment gateway ({selectedBank} selected)
+                </p>
               </div>
             )}
 
@@ -618,35 +620,61 @@ export function TicketCheckoutModal({
                 Cancel
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={isBusy}
-                onClick={() => payMutation.mutate("SUCCEED")}
                 className="flex-1 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60"
               >
-                {payMutation.isPending
+                {isBusy
                   ? "Processing..."
                   : isFreeEvent
                     ? "Claim Free Pass"
-                    : `Pay ${formatETB(order.total_amount)}`}
+                    : `Pay ${formatETB(order ? order.total_amount : totalAmount)}`}
               </button>
             </div>
 
             {!isFreeEvent && (
-              <div className="text-center">
+              <div className="flex flex-col items-center gap-1.5 pt-1 text-center">
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() => payMutation.mutate("FAIL")}
+                  onClick={() => handleCheckoutSubmit("FAIL")}
                   className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline disabled:opacity-50"
                 >
-                  Simulate Payment Failure ({selectedMethod} decline)
+                  Simulate Payment Failure ({selectedBank} decline)
+                </button>
+                {!user && !isExistingLoginMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExistingLoginMode(true);
+                      setModalError(null);
+                    }}
+                    className="text-xs font-medium text-indigo-700 hover:underline"
+                  >
+                    Already have a password account? Sign in with phone/email
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isFreeEvent && !user && !isExistingLoginMode && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExistingLoginMode(true);
+                    setModalError(null);
+                  }}
+                  className="text-xs font-medium text-indigo-700 hover:underline"
+                >
+                  Already have a password account? Sign in with phone/email
                 </button>
               </div>
             )}
-          </div>
+          </form>
         )}
 
-        {/* STEP 3A: SUCCESS */}
+        {/* SUCCESS Screen */}
         {order && order.effective_status === "SUCCESS" && (
           <div className="mt-5 space-y-4">
             <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
@@ -659,6 +687,13 @@ export function TicketCheckoutModal({
                   Your {order.tickets.length} unique QR-code ticket
                   {order.tickets.length === 1 ? " is" : "s are"} ready for entry.
                 </p>
+                {emailDelivery?.sent && emailDelivery.recipient && (
+                  <p className="mt-1.5 text-xs font-semibold text-emerald-900">
+                    {emailDelivery.is_console_backend
+                      ? `QR code & ticket number prepared for ${emailDelivery.recipient} (dev console mail; set SMTP in .env for inbox delivery).`
+                      : `QR code & ticket number sent to ${emailDelivery.recipient}.`}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -683,6 +718,39 @@ export function TicketCheckoutModal({
               ))}
             </div>
 
+            {/* Optional Save Password for Phone Login Later */}
+            {user && user.has_password === false && !passwordSavedMessage && (
+              <form
+                onSubmit={handleSavePassword}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5"
+              >
+                <p className="text-xs font-semibold text-indigo-900">
+                  Save a password to log in with {user.phone_number} later (optional)
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    type="password"
+                    value={newAccountPassword}
+                    onChange={(e) => setNewAccountPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs focus:border-indigo-600 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800"
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {passwordSavedMessage && (
+              <p className="rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+                {passwordSavedMessage}
+              </p>
+            )}
+
             <div className="flex gap-3">
               <button
                 type="button"
@@ -702,7 +770,7 @@ export function TicketCheckoutModal({
           </div>
         )}
 
-        {/* STEP 3B: FAILED */}
+        {/* FAILED Screen */}
         {order && order.effective_status === "FAILED" && (
           <div className="mt-5 space-y-4">
             <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
@@ -726,7 +794,7 @@ export function TicketCheckoutModal({
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={handleRetryReserve}
+                onClick={handleRetryAfterFailOrExpire}
                 className="flex-1 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800"
               >
                 Try Again
@@ -735,7 +803,7 @@ export function TicketCheckoutModal({
           </div>
         )}
 
-        {/* STEP 3C: EXPIRED */}
+        {/* EXPIRED Screen */}
         {order && isExpired && (
           <div className="mt-5 space-y-4">
             <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
@@ -760,7 +828,7 @@ export function TicketCheckoutModal({
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={handleRetryReserve}
+                onClick={handleRetryAfterFailOrExpire}
                 className="flex-1 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800"
               >
                 Reserve Again

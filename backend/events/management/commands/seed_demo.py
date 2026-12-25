@@ -44,18 +44,19 @@ class Command(BaseCommand):
 
     def _ensure_users(self) -> dict[str, User]:
         specs = [
-            ("organizer1", "organizer1@gatepass.et", "Dawit Mekonnen", User.Role.ORGANIZER),
-            ("organizer2", "organizer2@gatepass.et", "Lidya Tesfaye", User.Role.ORGANIZER),
-            ("attendee1", "attendee1@gatepass.et", "Meron Tadesse", User.Role.ATTENDEE),
-            ("attendee2", "attendee2@gatepass.et", "Samuel Bekele", User.Role.ATTENDEE),
-            ("staff1", "staff1@gatepass.et", "Yonas Girma", User.Role.DOOR_STAFF),
-            ("staff2", "staff2@gatepass.et", "Selamawit Kebede", User.Role.DOOR_STAFF),
+            ("organizer1", "organizer1@gatepass.et", "+251911000101", "Dawit Mekonnen", User.Role.ORGANIZER),
+            ("organizer2", "organizer2@gatepass.et", "+251911000102", "Lidya Tesfaye", User.Role.ORGANIZER),
+            ("attendee1", "attendee1@gatepass.et", "+251911000201", "Meron Tadesse", User.Role.ATTENDEE),
+            ("attendee2", "attendee2@gatepass.et", "+251911000202", "Samuel Bekele", User.Role.ATTENDEE),
+            ("staff1", "staff1@gatepass.et", "+251911000301", "Yonas Girma", User.Role.DOOR_STAFF),
+            ("staff2", "staff2@gatepass.et", "+251911000302", "Selamawit Kebede", User.Role.DOOR_STAFF),
         ]
         result: dict[str, User] = {}
-        for key, email, full_name, role in specs:
+        for key, email, phone, full_name, role in specs:
             user, created = User.objects.get_or_create(
                 email=email,
                 defaults={
+                    "phone_number": phone,
                     "full_name": full_name,
                     "role": role,
                     "is_active": True,
@@ -64,6 +65,9 @@ class Command(BaseCommand):
             if created:
                 user.set_password(DEMO_PASSWORD)
                 user.save(update_fields=["password"])
+            elif not user.phone_number:
+                user.phone_number = phone
+                user.save(update_fields=["phone_number"])
             result[key] = user
         return result
 
