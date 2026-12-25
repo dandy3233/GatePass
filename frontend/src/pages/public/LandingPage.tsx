@@ -106,35 +106,12 @@ export function LandingPage() {
   return (
     <PublicLayout>
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-slate-950 text-white">
-        {/* Ambient Animated Background */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-950 via-slate-950 to-violet-950"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -left-24 h-96 w-96 rounded-full bg-indigo-600/30 blur-3xl animate-ambient-drift"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -bottom-24 h-96 w-96 rounded-full bg-amber-500/20 blur-3xl animate-ambient-drift"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.85) 1px, transparent 0)",
-            backgroundSize: "28px 28px",
-          }}
-        />
-
+      <section className="relative overflow-hidden bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 text-white">
         <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 md:py-16 lg:py-20">
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Left Copy & Search */}
             <div className="lg:col-span-7 animate-fade-up">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-indigo-100 backdrop-blur-md">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-indigo-100 backdrop-blur-sm">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
@@ -153,7 +130,7 @@ export function LandingPage() {
               <h1 className="mt-5 text-4xl font-black tracking-tight leading-[1.08] sm:text-5xl lg:text-6xl">
                 Discover Events.{" "}
                 <span className="block sm:inline">Get Tickets.</span>
-                <span className="mt-1 block bg-gradient-to-r from-amber-300 via-orange-400 to-amber-200 bg-clip-text text-transparent">
+                <span className="mt-1 block text-amber-300">
                   Enter with Confidence.
                 </span>
               </h1>
@@ -251,13 +228,7 @@ export function LandingPage() {
             >
               {activeHeroEvent ? (
                 <div className="relative">
-                  {/* Soft glow layer behind spotlight card */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-2 rounded-[2rem] bg-gradient-to-tr from-indigo-500/35 via-violet-500/20 to-amber-400/30 blur-xl"
-                  />
-
-                  <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-slate-900/90 shadow-2xl backdrop-blur-md">
+                  <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-slate-900/95 shadow-2xl">
                     <Link
                       to={`/events/${activeHeroEvent.id}`}
                       className="group relative block"
