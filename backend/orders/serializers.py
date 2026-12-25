@@ -11,6 +11,8 @@ from tickets.models import Ticket
 class OrderEventSummarySerializer(serializers.ModelSerializer):
     """Compact event summary nested inside order and ticket responses."""
 
+    cover_image = serializers.SerializerMethodField()
+
     class Meta:
         model = Event
         fields = (
@@ -25,6 +27,9 @@ class OrderEventSummarySerializer(serializers.ModelSerializer):
             "cover_image",
         )
         read_only_fields = fields
+
+    def get_cover_image(self, obj: Event) -> str | None:
+        return obj.cover_image.url if obj.cover_image else None
 
 
 class IssuedTicketBriefSerializer(serializers.ModelSerializer):

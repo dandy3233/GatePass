@@ -2,8 +2,10 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
@@ -222,6 +224,7 @@ class Command(BaseCommand):
             },
         ]
 
+        posters_dir = Path(__file__).resolve().parents[2] / "seed_posters"
         events: dict[str, Event] = {}
         for spec in specs:
             key = spec.pop("key")
@@ -232,6 +235,13 @@ class Command(BaseCommand):
                 title=title,
                 defaults=spec,
             )
+            poster_path = posters_dir / f"{key}.jpg"
+            if not event.cover_image and poster_path.is_file():
+                event.cover_image.save(
+                    f"seed_{key}.jpg",
+                    ContentFile(poster_path.read_bytes()),
+                    save=True,
+                )
             events[key] = event
         return events
 

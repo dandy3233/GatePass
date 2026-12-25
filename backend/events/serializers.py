@@ -22,6 +22,7 @@ class PublicEventSerializer(serializers.ModelSerializer):
 
     organizer_name = serializers.CharField(source="organizer.full_name", read_only=True)
     category_label = serializers.CharField(source="get_category_display", read_only=True)
+    cover_image = serializers.SerializerMethodField()
     tickets_sold = serializers.SerializerMethodField()
     available_tickets = serializers.SerializerMethodField()
     is_sold_out = serializers.SerializerMethodField()
@@ -51,6 +52,9 @@ class PublicEventSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_cover_image(self, obj: Event) -> str | None:
+        return obj.cover_image.url if obj.cover_image else None
+
     def get_tickets_sold(self, obj: Event) -> int:
         return int(_read_stat(obj, "tickets_sold"))
 
@@ -67,6 +71,7 @@ class OrganizerEventSerializer(serializers.ModelSerializer):
     """Full organizer event representation including revenue and check-in progress."""
 
     category_label = serializers.CharField(source="get_category_display", read_only=True)
+    cover_image = serializers.SerializerMethodField()
     tickets_sold = serializers.SerializerMethodField()
     active_reserved = serializers.SerializerMethodField()
     available_tickets = serializers.SerializerMethodField()
@@ -101,6 +106,9 @@ class OrganizerEventSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+    def get_cover_image(self, obj: Event) -> str | None:
+        return obj.cover_image.url if obj.cover_image else None
 
     def get_tickets_sold(self, obj: Event) -> int:
         return int(_read_stat(obj, "tickets_sold"))

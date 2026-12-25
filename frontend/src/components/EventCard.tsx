@@ -14,7 +14,7 @@ export function EventCard({ event }: { event: PublicEvent }) {
           coverImage={event.cover_image}
           title={event.title}
           category={event.category}
-          className="h-44"
+          className="aspect-[16/9] w-full"
         />
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
           <span className="rounded-full bg-slate-900/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-xs">
