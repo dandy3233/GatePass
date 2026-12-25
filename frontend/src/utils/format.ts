@@ -39,7 +39,7 @@ export function formatEatDateTime(iso: string): string {
       year: "numeric",
       hour: "numeric",
       minute: "2-digit",
-    }).format(date) + " EAT"
+    }).format(date)
   );
 }
 
@@ -51,7 +51,7 @@ export function formatEatTime(iso: string): string {
       timeZone: EAT_TIMEZONE,
       hour: "numeric",
       minute: "2-digit",
-    }).format(date) + " EAT"
+    }).format(date)
   );
 }
 

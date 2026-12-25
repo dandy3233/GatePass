@@ -70,7 +70,7 @@ function buildEventSchema(isEditing: boolean) {
         if (!Number.isNaN(startMs) && startMs <= Date.now()) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: "Start time must be in the future (EAT).",
+            message: "Start time must be in the future.",
             path: ["startsAt"],
           });
         }
@@ -265,7 +265,7 @@ export function OrganizerEventFormPage() {
           {isEditing ? "Edit Event" : "Create New Event"}
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          All schedule times are interpreted in Addis Ababa time (EAT, UTC+3).
+          All schedule times are interpreted in Addis Ababa time.
         </p>
       </div>
 
@@ -427,7 +427,7 @@ export function OrganizerEventFormPage() {
                   htmlFor="evt-start"
                   className="block text-sm font-semibold text-slate-700"
                 >
-                  Starts At (EAT) <span className="text-rose-600">*</span>
+                  Starts At <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="evt-start"
@@ -448,7 +448,7 @@ export function OrganizerEventFormPage() {
                   htmlFor="evt-end"
                   className="block text-sm font-semibold text-slate-700"
                 >
-                  Ends At (EAT) <span className="text-rose-600">*</span>
+                  Ends At <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="evt-end"

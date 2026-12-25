@@ -18,7 +18,7 @@ export function Footer() {
             Discover Events. Get Tickets. Enter with Confidence.
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            Addis Ababa, Ethiopia &middot; All times displayed in EAT (Africa/Addis_Ababa)
+            Addis Ababa, Ethiopia
           </p>
         </div>
 
