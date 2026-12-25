@@ -18,6 +18,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 import { parseApiError } from "../../api/client";
+import { fetchPublicCategories } from "../../api/events";
 import {
   createOrganizerEvent,
   fetchOrganizerEventDetail,
@@ -49,7 +50,7 @@ function buildEventSchema(isEditing: boolean) {
         .string()
         .trim()
         .min(10, "Description must be at least 10 characters."),
-      category: z.enum(["TECH", "MUSIC", "BUSINESS", "WORKSHOP", "EDUCATION", "CULTURE"]),
+      category: z.string().trim().min(1, "Select a category."),
       venue: z.string().trim().min(2, "Venue is required.").max(200),
       venueMapUrl: z
         .string()
@@ -113,6 +114,18 @@ export function OrganizerEventFormPage() {
   );
 
   const schema = useMemo(() => buildEventSchema(isEditing), [isEditing]);
+
+  const categoriesQuery = useQuery({
+    queryKey: ["public-categories"],
+    queryFn: fetchPublicCategories,
+  });
+
+  const categoryOptions = useMemo(() => {
+    if (categoriesQuery.data && categoriesQuery.data.length > 0) {
+      return categoriesQuery.data.map((cat) => ({ value: cat.slug, label: cat.name }));
+    }
+    return CATEGORY_OPTIONS;
+  }, [categoriesQuery.data]);
 
   const detailQuery = useQuery({
     queryKey: ["organizer", "event", id],
@@ -277,7 +290,8 @@ export function OrganizerEventFormPage() {
 
   const activePreviewImage = coverPreviewUrl ?? detailQuery.data?.cover_image ?? null;
   const categoryLabel =
-    CATEGORY_OPTIONS.find((opt) => opt.value === watched.category)?.label ??
+    categoryOptions.find((opt) => opt.value === watched.category)?.label ??
+    watched.category ??
     "Technology";
   const previewPriceNum = Number(watched.ticketPrice ?? 0);
 
@@ -401,7 +415,7 @@ export function OrganizerEventFormPage() {
                   {...register("category")}
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:outline-none"
                 >
-                  {CATEGORY_OPTIONS.map((opt) => (
+                  {categoryOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>

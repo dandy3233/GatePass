@@ -14,7 +14,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { fetchPublicEvents } from "../../api/events";
+import { fetchPublicCategories, fetchPublicEvents } from "../../api/events";
 import { parseApiError } from "../../api/client";
 import { EventCard } from "../../components/EventCard";
 import { EventCover } from "../../components/EventCover";
@@ -34,6 +34,16 @@ export function LandingPage() {
   const [page, setPage] = useState(1);
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+
+  const categoriesQuery = useQuery({
+    queryKey: ["public-categories"],
+    queryFn: fetchPublicCategories,
+  });
+
+  const categoryOptions =
+    categoriesQuery.data && categoriesQuery.data.length > 0
+      ? categoriesQuery.data.map((cat) => ({ value: cat.slug, label: cat.name }))
+      : CATEGORY_OPTIONS;
 
   const featuredQuery = useQuery({
     queryKey: ["public-events", "featured"],
@@ -169,7 +179,7 @@ export function LandingPage() {
               {/* Quick Category Pills */}
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-medium text-indigo-200/75">Explore:</span>
-                {CATEGORY_OPTIONS.slice(0, 4).map((cat) => (
+                {categoryOptions.slice(0, 4).map((cat) => (
                   <button
                     key={cat.value}
                     type="button"
@@ -413,7 +423,7 @@ export function LandingPage() {
           >
             All Categories
           </button>
-          {CATEGORY_OPTIONS.map((cat) => (
+          {categoryOptions.map((cat) => (
             <button
               key={cat.value}
               type="button"

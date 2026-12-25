@@ -2,7 +2,7 @@ import { Calendar, Cpu, GraduationCap, Music, Palette, Briefcase } from "lucide-
 import type { EventCategory } from "../types/api";
 import { CATEGORY_GRADIENTS, getCategoryLabel } from "../utils/format";
 
-const CATEGORY_ICONS = {
+const CATEGORY_ICONS: Record<string, typeof Calendar> = {
   TECH: Cpu,
   MUSIC: Music,
   BUSINESS: Briefcase,

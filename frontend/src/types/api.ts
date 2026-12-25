@@ -1,12 +1,14 @@
 export type UserRole = "ORGANIZER" | "ATTENDEE" | "DOOR_STAFF";
 
-export type EventCategory =
-  | "TECH"
-  | "MUSIC"
-  | "BUSINESS"
-  | "WORKSHOP"
-  | "EDUCATION"
-  | "CULTURE";
+export type EventCategory = string;
+
+export interface EventCategoryItem {
+  id: number;
+  slug: string;
+  name: string;
+  event_count: number;
+  created_at: string;
+}
 
 export type EventStatus = "DRAFT" | "PUBLISHED" | "CANCELLED";
 

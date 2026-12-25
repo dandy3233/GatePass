@@ -10,6 +10,26 @@ from django.db.models import F, Q
 from accounts.models import User
 
 
+class EventCategory(models.Model):
+    """Organizer-configurable event category."""
+
+    slug = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name_plural = "event categories"
+
+    def save(self, *args, **kwargs) -> None:
+        self.slug = self.slug.strip().upper()
+        self.name = self.name.strip()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.slug})"
+
+
 class Event(models.Model):
     """Ticketed event managed by an organizer."""
 
@@ -35,7 +55,6 @@ class Event(models.Model):
     description = models.TextField()
     category = models.CharField(
         max_length=32,
-        choices=Category.choices,
         default=Category.TECH,
         db_index=True,
     )

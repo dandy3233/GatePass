@@ -1,13 +1,64 @@
 """Serializers for public event discovery and organizer event management."""
 
+import re
 from decimal import Decimal
 
 from rest_framework import serializers
 
 from accounts.models import User
-from events.models import Event, EventStaff
+from events.models import Event, EventCategory, EventStaff
 from events.services import get_event_capacity_stats
 from tickets.models import Ticket
+
+
+def resolve_category_label(slug: str) -> str:
+    """Resolve a human-readable label for a category slug."""
+    cat = EventCategory.objects.filter(slug=slug.upper()).first()
+    if cat:
+        return cat.name
+    fallback = dict(Event.Category.choices).get(slug)
+    return fallback or slug.replace("_", " ").title()
+
+
+class EventCategorySerializer(serializers.ModelSerializer):
+    """Public and organizer representation of an event category."""
+
+    event_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EventCategory
+        fields = ("id", "slug", "name", "event_count", "created_at")
+        read_only_fields = fields
+
+    def get_event_count(self, obj: EventCategory) -> int:
+        if hasattr(obj, "event_count"):
+            return int(obj.event_count)
+        return Event.objects.filter(category=obj.slug).count()
+
+
+class EventCategoryWriteSerializer(serializers.Serializer):
+    """Validate creation of a new configurable event category."""
+
+    name = serializers.CharField(max_length=80, min_length=2)
+    slug = serializers.CharField(max_length=32, required=False, allow_blank=True)
+
+    def validate(self, attrs: dict) -> dict:
+        name = attrs["name"].strip()
+        raw_slug = (attrs.get("slug") or "").strip()
+        if not raw_slug:
+            raw_slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_")
+        slug = re.sub(r"[^A-Za-z0-9_]+", "", raw_slug).upper()[:32]
+        if len(slug) < 2:
+            raise serializers.ValidationError(
+                {"slug": "Category code must contain at least 2 letters or numbers."}
+            )
+        if EventCategory.objects.filter(slug=slug).exists():
+            raise serializers.ValidationError(
+                {"slug": f'Category "{slug}" already exists.'}
+            )
+        attrs["name"] = name
+        attrs["slug"] = slug
+        return attrs
 
 
 def _read_stat(obj: Event, attr: str):
@@ -21,7 +72,7 @@ class PublicEventSerializer(serializers.ModelSerializer):
     """Public event catalog serializer excluding private organizer revenue/logs."""
 
     organizer_name = serializers.CharField(source="organizer.full_name", read_only=True)
-    category_label = serializers.CharField(source="get_category_display", read_only=True)
+    category_label = serializers.SerializerMethodField()
     cover_image = serializers.SerializerMethodField()
     tickets_sold = serializers.SerializerMethodField()
     available_tickets = serializers.SerializerMethodField()
@@ -53,6 +104,9 @@ class PublicEventSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_category_label(self, obj: Event) -> str:
+        return resolve_category_label(obj.category)
+
     def get_cover_image(self, obj: Event) -> str | None:
         return obj.cover_image.url if obj.cover_image else None
 
@@ -71,7 +125,7 @@ class PublicEventSerializer(serializers.ModelSerializer):
 class OrganizerEventSerializer(serializers.ModelSerializer):
     """Full organizer event representation including revenue and check-in progress."""
 
-    category_label = serializers.CharField(source="get_category_display", read_only=True)
+    category_label = serializers.SerializerMethodField()
     cover_image = serializers.SerializerMethodField()
     tickets_sold = serializers.SerializerMethodField()
     active_reserved = serializers.SerializerMethodField()
@@ -109,6 +163,9 @@ class OrganizerEventSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_category_label(self, obj: Event) -> str:
+        return resolve_category_label(obj.category)
+
     def get_cover_image(self, obj: Event) -> str | None:
         return obj.cover_image.url if obj.cover_image else None
 
@@ -141,7 +198,7 @@ class OrganizerEventWriteSerializer(serializers.Serializer):
 
     title = serializers.CharField(max_length=200, min_length=3)
     description = serializers.CharField(min_length=10)
-    category = serializers.ChoiceField(choices=Event.Category.choices, default=Event.Category.TECH)
+    category = serializers.CharField(max_length=32, default=Event.Category.TECH)
     venue = serializers.CharField(max_length=200, min_length=2)
     venue_map_url = serializers.URLField(
         max_length=500, required=False, allow_blank=True, default=""
@@ -161,6 +218,14 @@ class OrganizerEventWriteSerializer(serializers.Serializer):
         required=False,
     )
     is_featured = serializers.BooleanField(required=False, default=False)
+
+    def validate_category(self, value: str) -> str:
+        slug = value.strip().upper()
+        if not EventCategory.objects.filter(slug=slug).exists():
+            raise serializers.ValidationError(
+                f'Unknown category "{slug}". Add it in Settings first.'
+            )
+        return slug
 
     def validate(self, attrs: dict) -> dict:
         starts_at = attrs.get("starts_at")
@@ -188,6 +253,14 @@ class AssignDoorStaffSerializer(serializers.Serializer):
 
     user_id = serializers.IntegerField(required=False, allow_null=True)
     email = serializers.EmailField(required=False, allow_blank=False)
+
+    def validate_category(self, value: str) -> str:
+        slug = value.strip().upper()
+        if not EventCategory.objects.filter(slug=slug).exists():
+            raise serializers.ValidationError(
+                f'Unknown category "{slug}". Add it in Settings first.'
+            )
+        return slug
 
     def validate(self, attrs: dict) -> dict:
         if not attrs.get("user_id") and not attrs.get("email"):

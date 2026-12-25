@@ -13,11 +13,13 @@ from rest_framework.views import APIView
 from accounts.models import User
 from accounts.permissions import IsEventOrganizer, IsOrganizer
 from checkins.models import CheckInLog
-from events.models import Event, EventStaff
+from events.models import Event, EventCategory, EventStaff
 from events.querysets import annotate_event_stats
 from events.serializers import (
     AssignDoorStaffSerializer,
     DoorStaffOptionSerializer,
+    EventCategorySerializer,
+    EventCategoryWriteSerializer,
     EventStaffSerializer,
     OrganizerEventSerializer,
     OrganizerEventTicketSerializer,
@@ -250,6 +252,51 @@ class OrganizerEventStaffView(APIView):
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class OrganizerCategoryListCreateView(APIView):
+    """List or create configurable event categories."""
+
+    permission_classes = [IsOrganizer]
+
+    def get(self, request: Request) -> Response:
+        categories = EventCategory.objects.all().order_by("name", "id")
+        return Response(
+            EventCategorySerializer(categories, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request: Request) -> Response:
+        serializer = EventCategoryWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        category = EventCategory.objects.create(
+            slug=serializer.validated_data["slug"],
+            name=serializer.validated_data["name"],
+        )
+        return Response(
+            EventCategorySerializer(category).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class OrganizerCategoryDeleteView(APIView):
+    """Delete an unused event category."""
+
+    permission_classes = [IsOrganizer]
+
+    def delete(self, request: Request, pk: int) -> Response:
+        category = get_object_or_404(EventCategory, pk=pk)
+        in_use = Event.objects.filter(category=category.slug).count()
+        if in_use > 0:
+            return Response(
+                {
+                    "code": "CATEGORY_IN_USE",
+                    "detail": f'Cannot delete "{category.name}" because {in_use} event(s) still use it.',
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        category.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OrganizerEventStaffDetailView(APIView):

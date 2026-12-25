@@ -1,18 +1,26 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Eye,
   EyeOff,
   Lock,
   Mail,
   Phone,
+  Plus,
   Save,
   ShieldCheck,
   SlidersHorizontal,
+  Tag,
+  Trash2,
   User as UserIcon,
 } from "lucide-react";
 import { changePassword, updateProfile } from "../../api/auth";
 import { parseApiError } from "../../api/client";
+import {
+  createOrganizerCategory,
+  deleteOrganizerCategory,
+  fetchOrganizerCategories,
+} from "../../api/organizer";
 import { ErrorAlert, SuccessBanner } from "../../components/Feedback";
 import { useAuth } from "../../hooks/useAuth";
 import { OrganizerLayout } from "../../layouts/OrganizerLayout";
@@ -56,6 +64,11 @@ export function OrganizerSettingsPage() {
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
+  // Categories state
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categorySuccess, setCategorySuccess] = useState<string | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
   // Password state
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -74,6 +87,46 @@ export function OrganizerSettingsPage() {
       setPhoneNumber(user.phone_number ?? "");
     }
   }, [user]);
+
+  const categoriesQuery = useQuery({
+    queryKey: ["organizer", "categories"],
+    queryFn: fetchOrganizerCategories,
+  });
+
+  const categories = categoriesQuery.data ?? [];
+  const defaultCategoryOptions =
+    categories.length > 0
+      ? categories.map((c) => ({ value: c.slug, label: c.name }))
+      : CATEGORY_OPTIONS;
+
+  const createCategoryMutation = useMutation({
+    mutationFn: () => createOrganizerCategory({ name: newCategoryName.trim() }),
+    onSuccess: (created) => {
+      setNewCategoryName("");
+      setCategoryError(null);
+      setCategorySuccess(`Added category "${created.name}" (${created.slug}).`);
+      queryClient.invalidateQueries({ queryKey: ["organizer", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["public-categories"] });
+    },
+    onError: (err) => {
+      setCategorySuccess(null);
+      setCategoryError(parseApiError(err, "Unable to add category.").message);
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: deleteOrganizerCategory,
+    onSuccess: () => {
+      setCategoryError(null);
+      setCategorySuccess("Category removed.");
+      queryClient.invalidateQueries({ queryKey: ["organizer", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["public-categories"] });
+    },
+    onError: (err) => {
+      setCategorySuccess(null);
+      setCategoryError(parseApiError(err, "Unable to delete category.").message);
+    },
+  });
 
   const profileMutation = useMutation({
     mutationFn: () =>
@@ -122,6 +175,17 @@ export function OrganizerSettingsPage() {
     profileMutation.mutate();
   };
 
+  const handleAddCategory = (e: FormEvent) => {
+    e.preventDefault();
+    setCategorySuccess(null);
+    setCategoryError(null);
+    if (newCategoryName.trim().length < 2) {
+      setCategoryError("Category name must be at least 2 characters.");
+      return;
+    }
+    createCategoryMutation.mutate();
+  };
+
   const handlePasswordSubmit = (e: FormEvent) => {
     e.preventDefault();
     setPasswordSuccess(null);
@@ -155,11 +219,103 @@ export function OrganizerSettingsPage() {
           Settings
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Manage your organizer profile, password security, and studio preferences.
+          Manage your event categories, organizer profile, password security, and studio defaults.
         </p>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
+        {/* Configurable Categories Card */}
+        <section className="animate-fade-up rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-12">
+          <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                <Tag className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Event Categories
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Add custom categories — they appear immediately in Create Event and on the public site.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleAddCategory} className="flex w-full gap-2 sm:w-auto">
+              <input
+                type="text"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="e.g., Sports & Fitness"
+                aria-label="New category name"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none sm:w-60"
+              />
+              <button
+                type="submit"
+                disabled={createCategoryMutation.isPending}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-800 disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                {createCategoryMutation.isPending ? "Adding..." : "Add Category"}
+              </button>
+            </form>
+          </div>
+
+          {categorySuccess && (
+            <div className="mt-4">
+              <SuccessBanner message={categorySuccess} />
+            </div>
+          )}
+          {categoryError && (
+            <div className="mt-4">
+              <ErrorAlert message={categoryError} />
+            </div>
+          )}
+
+          <div className="mt-5">
+            {categoriesQuery.isLoading ? (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="h-12 animate-pulse rounded-xl bg-slate-100" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {categories.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">
+                        {cat.name}
+                      </p>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        <span className="font-mono">{cat.slug}</span> &middot;{" "}
+                        {cat.event_count} event{cat.event_count === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={deleteCategoryMutation.isPending || cat.event_count > 0}
+                      onClick={() => deleteCategoryMutation.mutate(cat.id)}
+                      title={
+                        cat.event_count > 0
+                          ? "In use by existing events"
+                          : `Delete ${cat.name}`
+                      }
+                      aria-label={`Delete ${cat.name}`}
+                      className="ml-2 rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* Profile Card */}
         <section className="animate-fade-up rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-7">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
@@ -315,7 +471,7 @@ export function OrganizerSettingsPage() {
                 }
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:outline-none"
               >
-                {CATEGORY_OPTIONS.map((opt) => (
+                {defaultCategoryOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

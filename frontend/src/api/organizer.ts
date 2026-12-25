@@ -2,6 +2,7 @@ import { apiClient } from "./client";
 import type {
   DoorStaffOption,
   EventCategory,
+  EventCategoryItem,
   EventStaffAssignment,
   EventStatistics,
   EventStatus,
@@ -147,4 +148,24 @@ export async function fetchOrganizerEventTickets(
     { params }
   );
   return response.data;
+}
+
+export async function fetchOrganizerCategories(): Promise<EventCategoryItem[]> {
+  const response = await apiClient.get<EventCategoryItem[]>("/organizer/categories/");
+  return response.data;
+}
+
+export async function createOrganizerCategory(payload: {
+  name: string;
+  slug?: string;
+}): Promise<EventCategoryItem> {
+  const response = await apiClient.post<EventCategoryItem>(
+    "/organizer/categories/",
+    payload
+  );
+  return response.data;
+}
+
+export async function deleteOrganizerCategory(id: number): Promise<void> {
+  await apiClient.delete(`/organizer/categories/${id}/`);
 }

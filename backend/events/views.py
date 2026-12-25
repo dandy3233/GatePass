@@ -5,9 +5,9 @@ from django.utils import timezone
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 
-from events.models import Event
+from events.models import Event, EventCategory
 from events.querysets import annotate_event_stats
-from events.serializers import PublicEventSerializer
+from events.serializers import EventCategorySerializer, PublicEventSerializer
 
 
 class PublicEventListView(generics.ListAPIView):
@@ -64,3 +64,14 @@ class PublicEventDetailView(generics.RetrieveAPIView):
         return annotate_event_stats(
             Event.objects.filter(status=Event.Status.PUBLISHED).select_related("organizer")
         )
+
+
+class PublicCategoryListView(generics.ListAPIView):
+    """List all configured event categories."""
+
+    permission_classes = [AllowAny]
+    serializer_class = EventCategorySerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return EventCategory.objects.all().order_by("name", "id")

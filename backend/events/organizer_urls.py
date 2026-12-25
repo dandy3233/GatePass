@@ -3,6 +3,8 @@
 from django.urls import path
 
 from events.organizer_views import (
+    OrganizerCategoryDeleteView,
+    OrganizerCategoryListCreateView,
     OrganizerDashboardOverviewView,
     OrganizerDoorStaffDirectoryView,
     OrganizerEventDetailUpdateView,
@@ -16,6 +18,12 @@ from events.organizer_views import (
 
 urlpatterns = [
     path("overview/", OrganizerDashboardOverviewView.as_view(), name="organizer-overview"),
+    path("categories/", OrganizerCategoryListCreateView.as_view(), name="organizer-category-list"),
+    path(
+        "categories/<int:pk>/",
+        OrganizerCategoryDeleteView.as_view(),
+        name="organizer-category-delete",
+    ),
     path("door-staff/", OrganizerDoorStaffDirectoryView.as_view(), name="organizer-door-staff"),
     path("events/", OrganizerEventListCreateView.as_view(), name="organizer-event-list"),
     path("events/<int:pk>/", OrganizerEventDetailUpdateView.as_view(), name="organizer-event-detail"),
