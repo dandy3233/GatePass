@@ -56,6 +56,21 @@ export async function setAccountPassword(password: string): Promise<User> {
   return response.data.user;
 }
 
+export async function updateProfile(payload: {
+  full_name?: string;
+  phone_number?: string;
+}): Promise<User> {
+  const response = await apiClient.patch<AuthUserResponse>("/auth/me/", payload);
+  return response.data.user;
+}
+
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<void> {
+  await apiClient.post("/auth/change-password/", payload);
+}
+
 export async function logoutUser(): Promise<void> {
   await apiClient.post("/auth/logout/");
 }

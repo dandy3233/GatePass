@@ -114,3 +114,45 @@ class SetPasswordSerializer(serializers.Serializer):
     def validate_password(self, value: str) -> str:
         validate_password(value)
         return value
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    """Allow authenticated users to update their display name and phone number."""
+
+    full_name = serializers.CharField(max_length=150, min_length=2, required=False)
+    phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+
+    def validate_full_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Full name must be at least 2 characters.")
+        return cleaned
+
+    def validate_phone_number(self, value: str) -> str | None:
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        try:
+            normalized = normalize_phone_number(cleaned)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        user = self.context.get("user")
+        qs = User.objects.filter(phone_number=normalized)
+        if user is not None:
+            qs = qs.exclude(pk=user.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                "This phone number is already linked to another account."
+            )
+        return normalized
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Change password for an authenticated user who knows their current password."""
+
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=8, max_length=128)
+
+    def validate_new_password(self, value: str) -> str:
+        validate_password(value)
+        return value

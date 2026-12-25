@@ -120,6 +120,20 @@ export function OrganizerEventFormPage() {
     enabled: isEditing,
   });
 
+  const savedDefaults = useMemo(() => {
+    try {
+      const raw = localStorage.getItem("gatepass_organizer_defaults");
+      if (!raw) return null;
+      return JSON.parse(raw) as {
+        defaultCity?: string;
+        defaultCategory?: EventCategory;
+        defaultCapacity?: number;
+      };
+    } catch {
+      return null;
+    }
+  }, []);
+
   const {
     register,
     handleSubmit,
@@ -133,14 +147,18 @@ export function OrganizerEventFormPage() {
     defaultValues: {
       title: "",
       description: "",
-      category: "TECH",
+      category: savedDefaults?.defaultCategory || "TECH",
       venue: "",
       venueMapUrl: "",
-      city: "Addis Ababa",
+      city: savedDefaults?.defaultCity || "Addis Ababa",
       startsAt: "",
       endsAt: "",
       ticketPrice: "500.00",
-      quantity: 100,
+      quantity:
+        typeof savedDefaults?.defaultCapacity === "number" &&
+        savedDefaults.defaultCapacity >= 1
+          ? savedDefaults.defaultCapacity
+          : 100,
       isFeatured: false,
     },
   });

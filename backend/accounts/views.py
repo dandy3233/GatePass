@@ -11,8 +11,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.serializers import (
+    ChangePasswordSerializer,
     LoginSerializer,
     PhoneCheckoutAuthSerializer,
+    ProfileUpdateSerializer,
     RegisterSerializer,
     SetPasswordSerializer,
     UserSerializer,
@@ -146,12 +148,64 @@ class LogoutView(APIView):
 
 
 class CurrentUserView(APIView):
-    """Return the currently authenticated user profile."""
+    """Return or update the currently authenticated user profile."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
         return Response(
             {"user": UserSerializer(request.user).data},
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request: Request) -> Response:
+        serializer = ProfileUpdateSerializer(
+            data=request.data,
+            partial=True,
+            context={"user": request.user},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        updated_fields: list[str] = []
+        if "full_name" in serializer.validated_data:
+            request.user.full_name = serializer.validated_data["full_name"]
+            updated_fields.append("full_name")
+        if "phone_number" in serializer.validated_data:
+            request.user.phone_number = serializer.validated_data["phone_number"]
+            updated_fields.append("phone_number")
+
+        if updated_fields:
+            updated_fields.append("updated_at")
+            request.user.save(update_fields=updated_fields)
+
+        return Response(
+            {"user": UserSerializer(request.user).data},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ChangePasswordView(APIView):
+    """Change the password for an authenticated user and preserve their session."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        if not request.user.check_password(serializer.validated_data["current_password"]):
+            return Response(
+                {
+                    "code": "INVALID_CURRENT_PASSWORD",
+                    "detail": "Your current password is incorrect.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        request.user.set_password(serializer.validated_data["new_password"])
+        request.user.save(update_fields=["password", "updated_at"])
+        update_session_auth_hash(request._request, request.user)
+        return Response(
+            {"detail": "Password updated successfully."},
             status=status.HTTP_200_OK,
         )
