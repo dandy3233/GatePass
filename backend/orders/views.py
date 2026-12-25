@@ -58,6 +58,7 @@ class OrderListCreateView(generics.ListCreateAPIView):
             event_id=serializer.validated_data["event_id"],
             quantity=serializer.validated_data["quantity"],
             idempotency_key=idempotency_key,
+            phone_number=serializer.validated_data.get("phone_number") or None,
         )
         order = (
             Order.objects.select_related("event")

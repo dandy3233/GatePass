@@ -5,6 +5,7 @@ export async function createOrderReservation(payload: {
   event_id: number;
   quantity: number;
   idempotency_key: string;
+  phone_number?: string;
 }): Promise<Order> {
   const response = await apiClient.post<Order>("/orders/", payload);
   return response.data;

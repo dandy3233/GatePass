@@ -5,12 +5,15 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import User
+from accounts.utils import normalize_phone_number
 from config.exceptions import (
     EventUnavailableError,
     ForbiddenError,
+    FreePassLimitError,
     IdempotencyConflictError,
     InsufficientCapacityError,
     NotFoundError,
@@ -40,12 +43,53 @@ class PaymentResult:
     succeeded: bool
 
 
+def _resolve_free_pass_phone(attendee: User, raw_phone: str | None) -> str:
+    """Validate and normalize the phone number used to enforce 1 free pass per phone."""
+    candidate = (raw_phone or "").strip() or (attendee.phone_number or "").strip()
+    if not candidate:
+        raise ValidationDomainError(
+            "A valid Ethiopian phone number is required to claim a free pass (limit: 1 ticket per phone)."
+        )
+    try:
+        normalized = normalize_phone_number(candidate)
+    except ValueError as exc:
+        raise ValidationDomainError(str(exc)) from exc
+    return normalized
+
+
+def _has_existing_free_pass(
+    *,
+    event: Event,
+    attendee: User,
+    normalized_phone: str,
+    now,
+    exclude_order_id: int | None = None,
+) -> bool:
+    """Return True if this attendee or phone already holds an active/issued free pass."""
+    owner_filter = Q(attendee=attendee)
+    if normalized_phone:
+        owner_filter |= Q(attendee__phone_number=normalized_phone)
+
+    orders_qs = Order.objects.filter(event=event).filter(owner_filter).filter(
+        Q(payment_status=Order.PaymentStatus.SUCCESS)
+        | (Q(payment_status=Order.PaymentStatus.PENDING) & Q(expires_at__gt=now))
+    )
+    if exclude_order_id is not None:
+        orders_qs = orders_qs.exclude(pk=exclude_order_id)
+
+    if orders_qs.exists():
+        return True
+
+    return Ticket.objects.filter(event=event).filter(owner_filter).exists()
+
+
 def create_reservation(
     *,
     attendee: User,
     event_id: int,
     quantity: int,
     idempotency_key: str,
+    phone_number: str | None = None,
 ) -> ReservationResult:
     """Create a 5-minute pending order reservation without overselling capacity."""
     if attendee.role != User.Role.ATTENDEE:
@@ -79,6 +123,35 @@ def create_reservation(
             raise EventUnavailableError("Tickets are only available for published events.")
         if event.ends_at <= now:
             raise EventUnavailableError("This event has already ended.")
+
+        is_free_event = event.ticket_price == Decimal("0.00")
+        if is_free_event:
+            if quantity != 1:
+                raise FreePassLimitError(
+                    "Free events are limited to 1 ticket per phone number."
+                )
+            normalized_phone = _resolve_free_pass_phone(attendee, phone_number)
+            if _has_existing_free_pass(
+                event=event,
+                attendee=attendee,
+                normalized_phone=normalized_phone,
+                now=now,
+            ):
+                raise FreePassLimitError(
+                    "Limit reached: only 1 free pass is allowed per phone number for this event."
+                )
+            if not attendee.phone_number:
+                phone_taken = (
+                    User.objects.filter(phone_number=normalized_phone)
+                    .exclude(pk=attendee.pk)
+                    .exists()
+                )
+                if phone_taken:
+                    raise FreePassLimitError(
+                        "This phone number is already linked to another GatePass account."
+                    )
+                attendee.phone_number = normalized_phone
+                attendee.save(update_fields=["phone_number", "updated_at"])
 
         stats = get_event_capacity_stats(event, now=now)
         if quantity > stats.available_tickets:
@@ -149,6 +222,24 @@ def process_simulated_payment(
             order.save(update_fields=["payment_status", "updated_at"])
             return PaymentResult(order=order, tickets=[], succeeded=False)
         else:
+            if event.ticket_price == Decimal("0.00"):
+                if order.quantity != 1:
+                    raise FreePassLimitError(
+                        "Free events are limited to 1 ticket per phone number."
+                    )
+                normalized_phone = _resolve_free_pass_phone(
+                    order.attendee, order.attendee.phone_number
+                )
+                if _has_existing_free_pass(
+                    event=event,
+                    attendee=order.attendee,
+                    normalized_phone=normalized_phone,
+                    now=now,
+                    exclude_order_id=order.id,
+                ):
+                    raise FreePassLimitError(
+                        "Limit reached: only 1 free pass is allowed per phone number for this event."
+                    )
             tickets = issue_tickets_for_order(order)
             order.payment_status = Order.PaymentStatus.SUCCESS
             order.save(update_fields=["payment_status", "updated_at"])

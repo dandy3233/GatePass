@@ -87,6 +87,7 @@ class CreateOrderSerializer(serializers.Serializer):
     event_id = serializers.IntegerField(min_value=1)
     quantity = serializers.IntegerField(min_value=1, max_value=20)
     idempotency_key = serializers.CharField(max_length=128, min_length=1, required=False)
+    phone_number = serializers.CharField(max_length=32, required=False, allow_blank=True)
 
 
 class SimulatedPaymentSerializer(serializers.Serializer):

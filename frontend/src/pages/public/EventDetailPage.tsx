@@ -439,26 +439,30 @@ export function EventDetailPage() {
                     <div>
                       <p className="text-sm font-semibold text-slate-900">Quantity</p>
                       <p className="text-xs text-slate-500">
-                        Max {Math.min(10, event.available_tickets)} per order
+                        {isFree
+                          ? "Limit: 1 free pass per phone number"
+                          : `Max ${Math.min(10, event.available_tickets)} per order`}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
                         aria-label="Decrease quantity"
-                        disabled={quantity <= 1}
+                        disabled={isFree || quantity <= 1}
                         onClick={() => handleQuantityChange(Math.max(1, quantity - 1))}
                         className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                       >
                         <Minus className="h-4 w-4" />
                       </button>
                       <span className="w-6 text-center text-base font-bold text-slate-900 tabular-nums">
-                        {quantity}
+                        {isFree ? 1 : quantity}
                       </span>
                       <button
                         type="button"
                         aria-label="Increase quantity"
-                        disabled={quantity >= Math.min(10, event.available_tickets)}
+                        disabled={
+                          isFree || quantity >= Math.min(10, event.available_tickets)
+                        }
                         onClick={() =>
                           handleQuantityChange(
                             Math.min(10, event.available_tickets, quantity + 1)

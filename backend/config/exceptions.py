@@ -63,6 +63,10 @@ class IdempotencyConflictError(ConflictError):
     default_code = "IDEMPOTENCY_CONFLICT"
 
 
+class FreePassLimitError(ConflictError):
+    default_code = "FREE_PASS_LIMIT_EXCEEDED"
+
+
 class ValidationDomainError(DomainError):
     default_code = "VALIDATION_ERROR"
     default_status = 400

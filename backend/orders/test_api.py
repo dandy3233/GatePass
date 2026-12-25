@@ -193,3 +193,164 @@ class OrderAndTicketApiTests(APITestCase):
         self.assertFalse(fail_res.data["succeeded"])
         self.assertIsNone(fail_res.data["email_delivery"])
         self.assertEqual(len(mail.outbox), 0)
+
+    def _create_free_event(self) -> Event:
+        starts = timezone.now() + timedelta(days=5)
+        return Event.objects.create(
+            organizer=self.organizer,
+            title="Free Community Meetup",
+            description="Open networking meetup.",
+            category=Event.Category.WORKSHOP,
+            venue="Bole Hub",
+            city="Addis Ababa",
+            starts_at=starts,
+            ends_at=starts + timedelta(hours=2),
+            ticket_price=Decimal("0.00"),
+            quantity=10,
+            status=Event.Status.PUBLISHED,
+        )
+
+    def test_free_pass_requires_phone_and_limits_quantity_to_one(self) -> None:
+        free_event = self._create_free_event()
+        self.client.force_authenticate(user=self.attendee_a)
+
+        # Quantity > 1 is rejected
+        qty_res = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 2,
+                "idempotency_key": "free-qty-2",
+                "phone_number": "0911223344",
+            },
+            format="json",
+        )
+        self.assertEqual(qty_res.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(qty_res.data["code"], "FREE_PASS_LIMIT_EXCEEDED")
+
+        # Missing phone number is rejected
+        no_phone_res = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-no-phone",
+            },
+            format="json",
+        )
+        self.assertEqual(no_phone_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(no_phone_res.data["code"], "VALIDATION_ERROR")
+
+    def test_free_pass_enforces_one_ticket_per_phone_number(self) -> None:
+        free_event = self._create_free_event()
+        self.attendee_a.phone_number = "+251911556677"
+        self.attendee_a.save(update_fields=["phone_number", "updated_at"])
+
+        # Attendee A claims 1 free pass
+        self.client.force_authenticate(user=self.attendee_a)
+        first_res = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-first",
+            },
+            format="json",
+        )
+        self.assertEqual(first_res.status_code, status.HTTP_201_CREATED)
+        first_order_id = first_res.data["id"]
+
+        # While PENDING and unexpired, a second reservation for the same phone is blocked
+        pending_dup = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-pending-dup",
+            },
+            format="json",
+        )
+        self.assertEqual(pending_dup.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(pending_dup.data["code"], "FREE_PASS_LIMIT_EXCEEDED")
+
+        # Pay succeeds -> 1 ticket issued
+        pay_res = self.client.post(
+            reverse("order-pay", args=[first_order_id]),
+            {"outcome": "SUCCEED"},
+            format="json",
+        )
+        self.assertEqual(pay_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(pay_res.data["succeeded"])
+
+        # Same attendee cannot claim again
+        same_user_dup = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-same-user-dup",
+            },
+            format="json",
+        )
+        self.assertEqual(same_user_dup.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(same_user_dup.data["code"], "FREE_PASS_LIMIT_EXCEEDED")
+
+        # Different attendee supplying the same phone in a different format is also blocked
+        self.client.force_authenticate(user=self.attendee_b)
+        diff_user_dup = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-diff-user-dup",
+                "phone_number": "0911556677",
+            },
+            format="json",
+        )
+        self.assertEqual(diff_user_dup.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(diff_user_dup.data["code"], "FREE_PASS_LIMIT_EXCEEDED")
+
+        # Different attendee with a different phone number succeeds
+        other_res = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-other-phone",
+                "phone_number": "0922334455",
+            },
+            format="json",
+        )
+        self.assertEqual(other_res.status_code, status.HTTP_201_CREATED)
+
+    def test_free_pass_can_be_reclaimed_after_expired_or_failed_order(self) -> None:
+        free_event = self._create_free_event()
+        self.attendee_a.phone_number = "+251911889900"
+        self.attendee_a.save(update_fields=["phone_number", "updated_at"])
+        self.client.force_authenticate(user=self.attendee_a)
+
+        first = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-exp-1",
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        Order.objects.filter(pk=first.data["id"]).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+
+        # After expiration, same phone can reserve again
+        second = self.client.post(
+            reverse("order-list-create"),
+            {
+                "event_id": free_event.id,
+                "quantity": 1,
+                "idempotency_key": "free-exp-2",
+            },
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)

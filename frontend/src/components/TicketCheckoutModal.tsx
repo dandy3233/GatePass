@@ -236,10 +236,18 @@ export function TicketCheckoutModal({
         }
       }
 
+      if (isFreeEvent && !phoneInput.trim() && !activeUser.phone_number) {
+        setModalError(
+          "Please enter your Ethiopian mobile number (+251 9...) to claim a free pass (limit: 1 ticket per phone)."
+        );
+        return;
+      }
+
       const reservedOrder = await createOrderReservation({
         event_id: event.id,
-        quantity,
+        quantity: isFreeEvent ? 1 : quantity,
         idempotency_key: idempotencyKeyRef.current,
+        phone_number: phoneInput.trim() || undefined,
       });
       idempotencyKeyRef.current = crypto.randomUUID();
       setOrder(reservedOrder);
@@ -279,8 +287,9 @@ export function TicketCheckoutModal({
       idempotencyKeyRef.current = crypto.randomUUID();
       const reservedOrder = await createOrderReservation({
         event_id: event.id,
-        quantity,
+        quantity: isFreeEvent ? 1 : quantity,
         idempotency_key: idempotencyKeyRef.current,
+        phone_number: phoneInput.trim() || undefined,
       });
       idempotencyKeyRef.current = crypto.randomUUID();
       setOrder(reservedOrder);
