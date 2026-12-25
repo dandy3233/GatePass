@@ -690,8 +690,13 @@ export function TicketCheckoutModal({
                 {emailDelivery?.sent && emailDelivery.recipient && (
                   <p className="mt-1.5 text-xs font-semibold text-emerald-900">
                     {emailDelivery.is_console_backend
-                      ? `QR code & ticket number prepared for ${emailDelivery.recipient} (dev console mail; set SMTP in .env for inbox delivery).`
+                      ? `QR code & ticket number prepared for ${emailDelivery.recipient} (dev console mail; add EMAIL_HOST_PASSWORD in .env for inbox delivery).`
                       : `QR code & ticket number sent to ${emailDelivery.recipient}.`}
+                  </p>
+                )}
+                {emailDelivery && !emailDelivery.sent && emailDelivery.error && (
+                  <p className="mt-1.5 text-xs font-semibold text-rose-700">
+                    Email delivery to {emailDelivery.recipient} failed ({emailDelivery.error}). Your QR pass is saved in My Tickets.
                   </p>
                 )}
               </div>

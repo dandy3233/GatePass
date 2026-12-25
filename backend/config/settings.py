@@ -152,11 +152,14 @@ DEFAULT_FROM_EMAIL = (
     or EMAIL_HOST_USER
     or "GatePass Tickets <noreply@gatepass.et>"
 )
+_SMTP_READY = bool(
+    EMAIL_HOST and (not EMAIL_HOST_USER or EMAIL_HOST_PASSWORD)
+)
 EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND",
     (
         "django.core.mail.backends.smtp.EmailBackend"
-        if EMAIL_HOST
+        if _SMTP_READY
         else "django.core.mail.backends.console.EmailBackend"
     ),
 )
