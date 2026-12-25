@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CalendarDays,
@@ -11,22 +11,26 @@ import {
   Ticket,
   User as UserIcon,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { parseApiError } from "../../api/client";
 import { fetchPublicEventDetail } from "../../api/events";
 import { createOrderReservation } from "../../api/orders";
 import { EventCover } from "../../components/EventCover";
 import { ErrorAlert } from "../../components/Feedback";
+import { TicketCheckoutModal } from "../../components/TicketCheckoutModal";
 import { useAuth } from "../../hooks/useAuth";
 import { PublicLayout } from "../../layouts/PublicLayout";
+import type { Order } from "../../types/api";
 import { formatETB, formatEatDate, formatEatTime } from "../../utils/format";
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [quantity, setQuantity] = useState(1);
   const [reserveError, setReserveError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
 
   const eventQuery = useQuery({
@@ -39,7 +43,10 @@ export function EventDetailPage() {
     mutationFn: createOrderReservation,
     onSuccess: (order) => {
       idempotencyKeyRef.current = crypto.randomUUID();
-      navigate(`/checkout/${order.id}`);
+      setActiveOrder(order);
+      setModalOpen(true);
+      eventQuery.refetch();
+      queryClient.invalidateQueries({ queryKey: ["public-events"] });
     },
     onError: (err) => {
       const parsed = parseApiError(err, "Unable to reserve tickets.");
@@ -63,7 +70,8 @@ export function EventDetailPage() {
     if (!event) return;
     setReserveError(null);
     if (!user) {
-      navigate(`/login?next=${encodeURIComponent(`/events/${event.id}`)}`);
+      setActiveOrder(null);
+      setModalOpen(true);
       return;
     }
     reserveMutation.mutate({
@@ -71,6 +79,11 @@ export function EventDetailPage() {
       quantity,
       idempotency_key: idempotencyKeyRef.current,
     });
+  };
+
+  const refreshEventAndCatalog = () => {
+    eventQuery.refetch();
+    queryClient.invalidateQueries({ queryKey: ["public-events"] });
   };
 
   return (
@@ -291,9 +304,13 @@ export function EventDetailPage() {
                       <Ticket className="h-4 w-4" />
                       {reserveMutation.isPending
                         ? "Reserving Seats..."
-                        : user
-                          ? "Reserve Tickets & Checkout"
-                          : "Sign In to Reserve Tickets"}
+                        : Number(event.ticket_price) === 0
+                          ? user
+                            ? "Claim Free Pass"
+                            : "Sign In to Claim Free Pass"
+                          : user
+                            ? "Reserve Tickets & Checkout"
+                            : "Sign In to Reserve Tickets"}
                     </button>
 
                     <div className="mt-4 space-y-2 text-xs text-slate-500">
@@ -313,6 +330,17 @@ export function EventDetailPage() {
           </div>
         )}
       </div>
+
+      {event && (
+        <TicketCheckoutModal
+          open={modalOpen}
+          event={event}
+          quantity={quantity}
+          initialOrder={activeOrder}
+          onClose={() => setModalOpen(false)}
+          onOrderUpdated={refreshEventAndCatalog}
+        />
+      )}
     </PublicLayout>
   );
 }
