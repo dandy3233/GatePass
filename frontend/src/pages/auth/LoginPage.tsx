@@ -8,6 +8,7 @@ import { parseApiError } from "../../api/client";
 import { ErrorAlert } from "../../components/Feedback";
 import { getRoleHomeRoute, useAuth } from "../../hooks/useAuth";
 import { PublicLayout } from "../../layouts/PublicLayout";
+import type { UserRole } from "../../types/api";
 
 const loginSchema = z.object({
   identifier: z
@@ -21,6 +22,28 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 function isSafeInternalPath(path: string | null): path is string {
   return Boolean(path && path.startsWith("/") && !path.startsWith("//"));
+}
+
+function resolvePostLoginRoute(nextParam: string | null, role: UserRole): string {
+  if (!isSafeInternalPath(nextParam)) {
+    return getRoleHomeRoute(role);
+  }
+  const pathname = nextParam.split("?")[0] ?? nextParam;
+  if (pathname.startsWith("/organizer") && role !== "ORGANIZER") {
+    return getRoleHomeRoute(role);
+  }
+  if (pathname.startsWith("/staff") && role !== "DOOR_STAFF") {
+    return getRoleHomeRoute(role);
+  }
+  if (
+    (pathname.startsWith("/orders") ||
+      pathname.startsWith("/tickets") ||
+      pathname.startsWith("/checkout")) &&
+    role !== "ATTENDEE"
+  ) {
+    return getRoleHomeRoute(role);
+  }
+  return nextParam;
 }
 
 export function LoginPage() {
@@ -41,10 +64,7 @@ export function LoginPage() {
   });
 
   if (user) {
-    const dest = isSafeInternalPath(nextParam)
-      ? nextParam
-      : getRoleHomeRoute(user.role);
-    return <Navigate to={dest} replace />;
+    return <Navigate to={resolvePostLoginRoute(nextParam, user.role)} replace />;
   }
 
   const onSubmit = async (values: LoginFormValues) => {
@@ -54,10 +74,9 @@ export function LoginPage() {
         identifier: values.identifier,
         password: values.password,
       });
-      const dest = isSafeInternalPath(nextParam)
-        ? nextParam
-        : getRoleHomeRoute(authenticated.role);
-      navigate(dest, { replace: true });
+      navigate(resolvePostLoginRoute(nextParam, authenticated.role), {
+        replace: true,
+      });
     } catch (err) {
       setServerError(parseApiError(err, "Invalid email/phone or password.").message);
     }
