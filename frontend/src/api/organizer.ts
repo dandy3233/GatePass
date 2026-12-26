@@ -13,6 +13,7 @@ import type {
   OrganizerEvent,
   OrganizerEventTicket,
   OrganizerOverview,
+  OrganizerSalesResponse,
   PaginatedResponse,
   UserRole,
 } from "../types/api";
@@ -56,6 +57,18 @@ function buildEventFormData(payload: Partial<OrganizerEventFormPayload>): FormDa
 
 export async function fetchOrganizerOverview(): Promise<OrganizerOverview> {
   const response = await apiClient.get<OrganizerOverview>("/organizer/overview/");
+  return response.data;
+}
+
+export async function fetchOrganizerSales(params?: {
+  status?: string;
+  channel?: string;
+  event_id?: string;
+  q?: string;
+}): Promise<OrganizerSalesResponse> {
+  const response = await apiClient.get<OrganizerSalesResponse>("/organizer/sales/", {
+    params,
+  });
   return response.data;
 }
 

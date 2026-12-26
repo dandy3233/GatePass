@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.request import Request
@@ -25,6 +26,7 @@ from events.serializers import (
     OrganizerEventTicketSerializer,
     OrganizerEventWriteSerializer,
 )
+from orders.models import Order
 from tickets.models import Ticket
 from events.services import (
     assign_door_staff,
@@ -50,21 +52,6 @@ class OrganizerEventListCreateView(generics.ListCreateAPIView):
         if status_param:
             qs = qs.filter(status=status_param.strip().upper())
         return qs
-
-    def get_serializer_class(self):
-        if self.request.method == "POST":
-            return OrganizerEventWriteSerializer
-        return OrganizerEventSerializer
-
-    def create(self, request: Request, *args, **kwargs) -> Response:
-        serializer = OrganizerEventWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        event = create_event(organizer=request.user, data=serializer.validated_data)
-        refreshed = annotate_event_stats(Event.objects.filter(pk=event.pk)).first()
-        return Response(
-            OrganizerEventSerializer(refreshed, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
-        )
 
 
 class OrganizerDashboardOverviewView(APIView):
@@ -355,3 +342,154 @@ class OrganizerEventTicketsView(generics.ListAPIView):
                 | Q(attendee__email__icontains=term)
             )
         return qs
+
+
+def _parse_sale_meta(idempotency_key: str) -> tuple[str, str, int | None]:
+    """Extract (channel, payment_method, staff_id) from order idempotency key."""
+    if idempotency_key.startswith("door-"):
+        parts = idempotency_key.split("-", 3)
+        if len(parts) >= 4:
+            staff_id = int(parts[1]) if parts[1].isdigit() else None
+            method = parts[2].upper()
+            return "DOOR", method, staff_id
+        return "DOOR", "CASH", None
+    return "ONLINE", "SIMULATED", None
+
+
+class OrganizerSalesListView(APIView):
+    """Sales & Orders ledger strictly scoped to the authenticated organizer's events."""
+
+    permission_classes = [IsOrganizer]
+
+    def get(self, request: Request) -> Response:
+        now = timezone.now()
+        base_qs = (
+            Order.objects.filter(event__organizer=request.user)
+            .select_related("event", "attendee")
+            .prefetch_related("tickets")
+            .order_by("-created_at", "-id")
+        )
+
+        all_orders = list(base_qs)
+        staff_ids: set[int] = set()
+        for o in all_orders:
+            _, _, sid = _parse_sale_meta(o.idempotency_key)
+            if sid is not None:
+                staff_ids.add(sid)
+        staff_map = (
+            {
+                u.id: u.full_name
+                for u in User.objects.filter(id__in=staff_ids).only("id", "full_name")
+            }
+            if staff_ids
+            else {}
+        )
+
+        total_revenue = Decimal("0.00")
+        online_revenue = Decimal("0.00")
+        door_revenue = Decimal("0.00")
+        success_count = 0
+        door_orders_count = 0
+        online_orders_count = 0
+        total_tickets_issued = 0
+        pending_count = 0
+
+        serialized_all = []
+        for o in all_orders:
+            channel, payment_method, staff_id = _parse_sale_meta(o.idempotency_key)
+            is_expired = (
+                o.payment_status == Order.PaymentStatus.PENDING and o.expires_at <= now
+            )
+            effective_status = (
+                Order.PaymentStatus.EXPIRED if is_expired else o.payment_status
+            )
+
+            tickets_list = list(o.tickets.all())
+            if o.payment_status == Order.PaymentStatus.SUCCESS:
+                success_count += 1
+                total_revenue += o.total_amount
+                total_tickets_issued += len(tickets_list)
+                if channel == "DOOR":
+                    door_revenue += o.total_amount
+                    door_orders_count += 1
+                else:
+                    online_revenue += o.total_amount
+                    online_orders_count += 1
+            elif effective_status == Order.PaymentStatus.PENDING:
+                pending_count += 1
+
+            serialized_all.append(
+                {
+                    "id": o.id,
+                    "event_id": o.event_id,
+                    "event_title": o.event.title,
+                    "event_venue": o.event.venue,
+                    "attendee_name": o.attendee.full_name,
+                    "attendee_email": o.attendee.email,
+                    "attendee_phone": o.attendee.phone_number,
+                    "quantity": o.quantity,
+                    "total_amount": f"{o.total_amount:.2f}",
+                    "payment_status": o.payment_status,
+                    "effective_status": effective_status,
+                    "channel": channel,
+                    "payment_method": payment_method,
+                    "sold_by_name": staff_map.get(staff_id) if staff_id else None,
+                    "ticket_codes": [t.code for t in tickets_list],
+                    "checked_in_count": sum(
+                        1 for t in tickets_list if t.status == Ticket.Status.USED
+                    ),
+                    "created_at": o.created_at,
+                }
+            )
+
+        filtered = serialized_all
+        status_param = (request.query_params.get("status") or "").strip().upper()
+        if status_param:
+            filtered = [row for row in filtered if row["effective_status"] == status_param]
+
+        channel_param = (request.query_params.get("channel") or "").strip().upper()
+        if channel_param in {"ONLINE", "DOOR"}:
+            filtered = [row for row in filtered if row["channel"] == channel_param]
+
+        event_param = (request.query_params.get("event_id") or "").strip()
+        if event_param.isdigit():
+            target_event_id = int(event_param)
+            filtered = [row for row in filtered if row["event_id"] == target_event_id]
+
+        q = (request.query_params.get("q") or "").strip().lower()
+        if q:
+            filtered = [
+                row
+                for row in filtered
+                if q in row["event_title"].lower()
+                or q in row["attendee_name"].lower()
+                or q in row["attendee_email"].lower()
+                or q in (row["attendee_phone"] or "").lower()
+                or q in (row["sold_by_name"] or "").lower()
+                or any(q in code.lower() for code in row["ticket_codes"])
+            ]
+
+        events_options = list(
+            Event.objects.filter(organizer=request.user)
+            .values("id", "title")
+            .order_by("title")
+        )
+
+        return Response(
+            {
+                "summary": {
+                    "total_revenue": f"{total_revenue:.2f}",
+                    "online_revenue": f"{online_revenue:.2f}",
+                    "door_revenue": f"{door_revenue:.2f}",
+                    "total_orders": len(all_orders),
+                    "successful_orders": success_count,
+                    "door_orders": door_orders_count,
+                    "online_orders": online_orders_count,
+                    "pending_orders": pending_count,
+                    "total_tickets_issued": total_tickets_issued,
+                },
+                "events": events_options,
+                "results": filtered,
+            },
+            status=status.HTTP_200_OK,
+        )

@@ -290,6 +290,42 @@ export interface WalkUpSaleResponse {
   order: Order;
 }
 
+export interface OrganizerSaleRow {
+  id: number;
+  event_id: number;
+  event_title: string;
+  event_venue: string;
+  attendee_name: string;
+  attendee_email: string;
+  attendee_phone: string | null;
+  quantity: number;
+  total_amount: string;
+  payment_status: PaymentStatus;
+  effective_status: PaymentStatus;
+  channel: "ONLINE" | "DOOR";
+  payment_method: string;
+  sold_by_name: string | null;
+  ticket_codes: string[];
+  checked_in_count: number;
+  created_at: string;
+}
+
+export interface OrganizerSalesResponse {
+  summary: {
+    total_revenue: string;
+    online_revenue: string;
+    door_revenue: string;
+    total_orders: number;
+    successful_orders: number;
+    door_orders: number;
+    online_orders: number;
+    pending_orders: number;
+    total_tickets_issued: number;
+  };
+  events: Array<{ id: number; title: string }>;
+  results: OrganizerSaleRow[];
+}
+
 export interface CheckInResult {
   admitted: boolean;
   result: CheckInResultType;

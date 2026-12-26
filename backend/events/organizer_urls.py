@@ -19,10 +19,12 @@ from events.organizer_views import (
     OrganizerEventStaffView,
     OrganizerEventStatisticsView,
     OrganizerEventTicketsView,
+    OrganizerSalesListView,
 )
 
 urlpatterns = [
     path("overview/", OrganizerDashboardOverviewView.as_view(), name="organizer-overview"),
+    path("sales/", OrganizerSalesListView.as_view(), name="organizer-sales"),
     path("categories/", OrganizerCategoryListCreateView.as_view(), name="organizer-category-list"),
     path(
         "categories/<int:pk>/",

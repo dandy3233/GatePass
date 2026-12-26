@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Receipt,
   Settings,
   Users,
   X,
@@ -88,6 +89,14 @@ export function OrganizerLayout({ children }: { children: ReactNode }) {
           >
             <CalendarPlus className="h-4 w-4 shrink-0" />
             Create Event
+          </NavLink>
+          <NavLink
+            to="/organizer/sales"
+            className={linkClass}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Receipt className="h-4 w-4 shrink-0" />
+            Sales &amp; Orders
           </NavLink>
           <NavLink
             to="/organizer/users"

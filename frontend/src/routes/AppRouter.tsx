@@ -9,6 +9,7 @@ import { OrganizerDashboardPage } from "../pages/organizer/OrganizerDashboardPag
 import { OrganizerEventFormPage } from "../pages/organizer/OrganizerEventFormPage";
 import { OrganizerEventManagePage } from "../pages/organizer/OrganizerEventManagePage";
 import { OrganizerEventsPage } from "../pages/organizer/OrganizerEventsPage";
+import { OrganizerSalesPage } from "../pages/organizer/OrganizerSalesPage";
 import { OrganizerSettingsPage } from "../pages/organizer/OrganizerSettingsPage";
 import { OrganizerUsersPage } from "../pages/organizer/OrganizerUsersPage";
 import { EventDetailPage } from "../pages/public/EventDetailPage";
@@ -100,6 +101,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={["ORGANIZER"]}>
               <OrganizerEventFormPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/organizer/sales"
+          element={
+            <ProtectedRoute allowedRoles={["ORGANIZER"]}>
+              <OrganizerSalesPage />
             </ProtectedRoute>
           }
         />
