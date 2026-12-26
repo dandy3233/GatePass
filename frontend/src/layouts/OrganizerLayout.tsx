@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
+  Calendar,
   CalendarPlus,
   ExternalLink,
   LayoutDashboard,
@@ -68,7 +69,16 @@ export function OrganizerLayout({ children }: { children: ReactNode }) {
             onClick={() => setSidebarOpen(false)}
           >
             <LayoutDashboard className="h-4 w-4 shrink-0" />
-            Dashboard &amp; Events
+            Dashboard
+          </NavLink>
+          <NavLink
+            to="/organizer/events"
+            end
+            className={linkClass}
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Calendar className="h-4 w-4 shrink-0" />
+            Your Events
           </NavLink>
           <NavLink
             to="/organizer/events/new"

@@ -433,7 +433,16 @@ export function OrganizerDashboardPage() {
       <section className="mt-6 animate-fade-up rounded-2xl border border-slate-200/80 bg-white shadow-xs">
         <div className="flex flex-col gap-4 border-b border-slate-200/80 p-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Your Events</h2>
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-bold text-slate-900">Your Events</h2>
+              <Link
+                to="/organizer/events"
+                className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100"
+              >
+                Open Full Manager
+                <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            </div>
             <p className="text-xs text-slate-500">
               Manage capacity, publish drafts, and assign door check-in staff.
             </p>
