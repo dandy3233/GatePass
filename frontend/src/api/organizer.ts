@@ -1,6 +1,7 @@
 import { apiClient } from "./client";
 import type {
   DoorStaffOption,
+  EmailDeliveryStatus,
   EventCategory,
   EventCategoryItem,
   EventStaffAssignment,
@@ -192,10 +193,15 @@ export async function createManagedUser(payload: {
   role: UserRole;
   password: string;
   is_active?: boolean;
-}): Promise<{ user: ManagedUser; counts: ManagedUserCounts }> {
+}): Promise<{
+  user: ManagedUser;
+  counts: ManagedUserCounts;
+  email_delivery?: EmailDeliveryStatus;
+}> {
   const response = await apiClient.post<{
     user: ManagedUser;
     counts: ManagedUserCounts;
+    email_delivery?: EmailDeliveryStatus;
   }>("/organizer/users/", payload);
   return response.data;
 }

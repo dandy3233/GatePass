@@ -12,6 +12,7 @@ from accounts.models import User
 from accounts.permissions import IsOrganizer
 from accounts.serializers import UserSerializer
 from accounts.utils import normalize_phone_number
+from tickets.email_delivery import send_managed_user_welcome_email
 
 
 class ManagedUserCreateSerializer(serializers.Serializer):
@@ -180,10 +181,16 @@ class OrganizerUserListCreateView(APIView):
             is_active=data.get("is_active", True),
             is_staff=(role == User.Role.ORGANIZER),
         )
+        email_delivery = send_managed_user_welcome_email(
+            user=user,
+            plain_password=data["password"],
+            created_by=request.user,
+        )
         return Response(
             {
                 "user": ManagedUserSerializer(user).data,
                 "counts": _compute_user_counts(),
+                "email_delivery": email_delivery,
             },
             status=status.HTTP_201_CREATED,
         )

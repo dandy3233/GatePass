@@ -115,7 +115,22 @@ export function OrganizerUsersPage() {
     onSuccess: (res) => {
       closeModal();
       setActionError(null);
-      setBannerMessage(`Created ${res.user.full_name} (${getRoleBadge(res.user.role).label}).`);
+      const base = `Created ${res.user.full_name} (${getRoleBadge(res.user.role).label}).`;
+      if (res.email_delivery?.sent) {
+        if (res.email_delivery.is_console_backend) {
+          setBannerMessage(
+            `${base} Welcome email prepared for ${res.email_delivery.recipient} (dev console mail; set EMAIL_HOST_PASSWORD in .env for inbox delivery).`
+          );
+        } else {
+          setBannerMessage(`${base} Welcome email sent to ${res.email_delivery.recipient}.`);
+        }
+      } else if (res.email_delivery && !res.email_delivery.sent) {
+        setBannerMessage(
+          `${base} Account is ready, but email delivery failed: ${res.email_delivery.error || "SMTP error"}.`
+        );
+      } else {
+        setBannerMessage(base);
+      }
       invalidateUsers();
     },
     onError: (err) => {

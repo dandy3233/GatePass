@@ -219,3 +219,77 @@ def send_ticket_delivery_email(
             "error": str(exc),
             "is_console_backend": "console" in settings.EMAIL_BACKEND.lower(),
         }
+
+
+def send_managed_user_welcome_email(
+    *,
+    user: User,
+    plain_password: str,
+    created_by: User | None = None,
+) -> dict[str, str | bool]:
+    """Send a welcome email with role and sign-in details when an admin creates a user."""
+    role_labels = {
+        User.Role.ORGANIZER: "Admin / Organizer",
+        User.Role.DOOR_STAFF: "Door Staff (QR Gate Scanner)",
+        User.Role.ATTENDEE: "Attendee",
+    }
+    role_label = role_labels.get(user.role, user.role)
+    inviter = created_by.full_name if created_by else "GatePass Admin"
+    reply_to = [created_by.email] if created_by and created_by.email else None
+
+    text_body = (
+        f"Hello {user.full_name},\n\n"
+        f"{inviter} has created a GatePass account for you.\n\n"
+        f"Role: {role_label}\n"
+        f"Email: {user.email}\n"
+        + (f"Phone: {user.phone_number}\n" if user.phone_number else "")
+        + f"Temporary Password: {plain_password}\n\n"
+        f"Please sign in and change your password after your first login.\n\n"
+        f"GatePass — Discover Events. Get Tickets. Enter with Confidence.\n"
+    )
+
+    html_body = (
+        f"<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;'>"
+        f"<div style='background:#3730a3;color:#ffffff;padding:20px;border-radius:16px;'>"
+        f"<p style='margin:0;font-size:11px;font-weight:700;letter-spacing:1.5px;color:#fcd34d;'>GATEPASS ACCOUNT CREATED</p>"
+        f"<h1 style='margin:6px 0 4px;font-size:20px;'>Welcome, {escape(user.full_name)}!</h1>"
+        f"<p style='margin:0;font-size:13px;color:#e0e7ff;'>{escape(inviter)} added you to GatePass as <strong>{escape(role_label)}</strong>.</p>"
+        f"</div>"
+        f"<div style='margin-top:16px;background:#ffffff;border:1px solid #cbd5e1;border-radius:14px;padding:18px;font-size:14px;'>"
+        f"<p style='margin:0 0 8px;'><strong>Role:</strong> {escape(role_label)}</p>"
+        f"<p style='margin:0 0 8px;'><strong>Email:</strong> {escape(user.email)}</p>"
+        + (
+            f"<p style='margin:0 0 8px;'><strong>Phone:</strong> {escape(user.phone_number)}</p>"
+            if user.phone_number
+            else ""
+        )
+        + f"<p style='margin:0;'><strong>Password:</strong> <code style='background:#f1f5f9;padding:3px 8px;border-radius:6px;font-size:13px;'>{escape(plain_password)}</code></p>"
+        f"</div>"
+        f"<p style='margin-top:16px;font-size:12px;color:#64748b;'>For security, please change your password in Settings after signing in.</p>"
+        f"</div>"
+    )
+
+    msg = EmailMultiAlternatives(
+        subject=f"Welcome to GatePass — Your {role_label} Account",
+        body=text_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[user.email],
+        reply_to=reply_to,
+    )
+    msg.attach_alternative(html_body, "text/html")
+
+    try:
+        msg.send(fail_silently=False)
+        return {
+            "sent": True,
+            "recipient": user.email,
+            "is_console_backend": "console" in settings.EMAIL_BACKEND.lower(),
+        }
+    except Exception as exc:
+        logger.warning("Welcome email failed for %s: %s", user.email, exc)
+        return {
+            "sent": False,
+            "recipient": user.email,
+            "error": str(exc),
+            "is_console_backend": "console" in settings.EMAIL_BACKEND.lower(),
+        }
