@@ -6,6 +6,7 @@ import { TicketPassPage } from "../pages/attendee/TicketPassPage";
 import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
 import { OrganizerDashboardPage } from "../pages/organizer/OrganizerDashboardPage";
+import { OrganizerDoorStaffPage } from "../pages/organizer/OrganizerDoorStaffPage";
 import { OrganizerEventFormPage } from "../pages/organizer/OrganizerEventFormPage";
 import { OrganizerEventManagePage } from "../pages/organizer/OrganizerEventManagePage";
 import { OrganizerEventsPage } from "../pages/organizer/OrganizerEventsPage";
@@ -98,6 +99,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={["ORGANIZER"]}>
               <OrganizerEventFormPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/organizer/staff"
+          element={
+            <ProtectedRoute allowedRoles={["ORGANIZER"]}>
+              <OrganizerDoorStaffPage />
             </ProtectedRoute>
           }
         />

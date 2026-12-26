@@ -157,6 +157,18 @@ export interface DoorStaffOption {
   email: string;
 }
 
+export interface DoorStaffUser {
+  id: number;
+  full_name: string;
+  email: string;
+  phone_number: string | null;
+  is_active: boolean;
+  assigned_events_count: number;
+  checkins_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface OrganizerEventTicket {
   id: number;
   order_id: number;

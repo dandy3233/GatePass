@@ -3,9 +3,12 @@
 import re
 from decimal import Decimal
 
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
 from accounts.models import User
+from accounts.utils import normalize_phone_number
+from checkins.models import CheckInLog
 from events.models import Event, EventCategory, EventStaff
 from events.services import get_event_capacity_stats
 from tickets.models import Ticket
@@ -254,18 +257,130 @@ class AssignDoorStaffSerializer(serializers.Serializer):
     user_id = serializers.IntegerField(required=False, allow_null=True)
     email = serializers.EmailField(required=False, allow_blank=False)
 
-    def validate_category(self, value: str) -> str:
-        slug = value.strip().upper()
-        if not EventCategory.objects.filter(slug=slug).exists():
-            raise serializers.ValidationError(
-                f'Unknown category "{slug}". Add it in Settings first.'
-            )
-        return slug
-
     def validate(self, attrs: dict) -> dict:
         if not attrs.get("user_id") and not attrs.get("email"):
             raise serializers.ValidationError("Provide either user_id or email of a door staff member.")
         return attrs
+
+
+class DoorStaffManageSerializer(serializers.ModelSerializer):
+    """Full door staff account representation for organizer user management."""
+
+    assigned_events_count = serializers.SerializerMethodField()
+    checkins_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "full_name",
+            "email",
+            "phone_number",
+            "is_active",
+            "assigned_events_count",
+            "checkins_count",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_assigned_events_count(self, obj: User) -> int:
+        if hasattr(obj, "assigned_events_count"):
+            return int(obj.assigned_events_count)
+        return EventStaff.objects.filter(user=obj).count()
+
+    def get_checkins_count(self, obj: User) -> int:
+        if hasattr(obj, "checkins_count"):
+            return int(obj.checkins_count)
+        return CheckInLog.objects.filter(staff=obj).count()
+
+
+class DoorStaffCreateSerializer(serializers.Serializer):
+    """Validate creation of a new DOOR_STAFF account."""
+
+    full_name = serializers.CharField(max_length=150, min_length=2)
+    email = serializers.EmailField(max_length=255)
+    phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128)
+    is_active = serializers.BooleanField(required=False, default=True)
+
+    def validate_full_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Full name must be at least 2 characters.")
+        return cleaned
+
+    def validate_email(self, value: str) -> str:
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return normalized
+
+    def validate_phone_number(self, value: str) -> str | None:
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        try:
+            normalized = normalize_phone_number(cleaned)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        if User.objects.filter(phone_number=normalized).exists():
+            raise serializers.ValidationError("An account with this phone number already exists.")
+        return normalized
+
+    def validate_password(self, value: str) -> str:
+        validate_password(value)
+        return value
+
+
+class DoorStaffUpdateSerializer(serializers.Serializer):
+    """Validate editing, password reset, or suspension of a DOOR_STAFF account."""
+
+    full_name = serializers.CharField(max_length=150, min_length=2, required=False)
+    email = serializers.EmailField(max_length=255, required=False)
+    phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    password = serializers.CharField(
+        write_only=True, min_length=8, max_length=128, required=False, allow_blank=True
+    )
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_full_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Full name must be at least 2 characters.")
+        return cleaned
+
+    def validate_email(self, value: str) -> str:
+        normalized = value.strip().lower()
+        staff = self.context.get("staff")
+        qs = User.objects.filter(email__iexact=normalized)
+        if staff is not None:
+            qs = qs.exclude(pk=staff.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return normalized
+
+    def validate_phone_number(self, value: str) -> str | None:
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        try:
+            normalized = normalize_phone_number(cleaned)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        staff = self.context.get("staff")
+        qs = User.objects.filter(phone_number=normalized)
+        if staff is not None:
+            qs = qs.exclude(pk=staff.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An account with this phone number already exists.")
+        return normalized
+
+    def validate_password(self, value: str) -> str:
+        if not value:
+            return ""
+        validate_password(value)
+        return value
 
 
 class DoorStaffOptionSerializer(serializers.ModelSerializer):

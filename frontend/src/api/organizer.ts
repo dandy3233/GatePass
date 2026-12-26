@@ -1,6 +1,7 @@
 import { apiClient } from "./client";
 import type {
   DoorStaffOption,
+  DoorStaffUser,
   EventCategory,
   EventCategoryItem,
   EventStaffAssignment,
@@ -168,4 +169,49 @@ export async function createOrganizerCategory(payload: {
 
 export async function deleteOrganizerCategory(id: number): Promise<void> {
   await apiClient.delete(`/organizer/categories/${id}/`);
+}
+
+export async function fetchManagedDoorStaff(params?: {
+  status?: "active" | "suspended";
+  q?: string;
+}): Promise<DoorStaffUser[]> {
+  const response = await apiClient.get<DoorStaffUser[]>("/organizer/door-staff/manage/", {
+    params,
+  });
+  return response.data;
+}
+
+export async function createDoorStaffUser(payload: {
+  full_name: string;
+  email: string;
+  phone_number?: string;
+  password: string;
+  is_active?: boolean;
+}): Promise<DoorStaffUser> {
+  const response = await apiClient.post<DoorStaffUser>(
+    "/organizer/door-staff/manage/",
+    payload
+  );
+  return response.data;
+}
+
+export async function updateDoorStaffUser(
+  id: number,
+  payload: {
+    full_name?: string;
+    email?: string;
+    phone_number?: string;
+    password?: string;
+    is_active?: boolean;
+  }
+): Promise<DoorStaffUser> {
+  const response = await apiClient.patch<DoorStaffUser>(
+    `/organizer/door-staff/manage/${id}/`,
+    payload
+  );
+  return response.data;
+}
+
+export async function deleteDoorStaffUser(id: number): Promise<void> {
+  await apiClient.delete(`/organizer/door-staff/manage/${id}/`);
 }
