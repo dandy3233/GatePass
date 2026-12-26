@@ -182,6 +182,16 @@ Open the application in your browser at:
 - **Application (Nginx):** `http://localhost`
 - **Django Admin:** `http://localhost/admin/`
 
+### Key Role URLs
+
+| URL | Role | What It Does |
+| --- | --- | --- |
+| `http://localhost/organizer` *(or `http://localhost:5173/organizer` in Vite dev mode)* | **Organizer** | Organizer Studio — KPI dashboard, analytics rings, event management (`Your Events`), create/edit/publish events, sold-ticket & check-in rosters, **Users & Staff** CRUD, and **Settings** (custom categories, profile, password). |
+| `http://localhost/staff` | **Door Staff** | Gate Scanner Portal — lists **only** events assigned to the logged-in staff member, opens the camera QR scanner (with **Scan QR Photo** and manual code fallback), and shows instant **ADMIT** / **REFUSED** results. |
+| `http://localhost/tickets` | **Attendee** | My Tickets — lists all tickets the signed-in attendee has purchased or claimed (Free Pass), with status (`VALID` / `USED`) and click-through to individual digital QR-code passes. |
+
+*(Use `http://localhost/...` when running the Docker Compose stack via Nginx. Use `http://localhost:5173/...` only when running the optional Vite dev server with `npm run dev`.)*
+
 To stop and remove containers (or reset the database volume completely):
 
 ```bash
