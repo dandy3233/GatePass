@@ -28,6 +28,9 @@ The platform serves three distinct user roles:
 - **Atomic Door Check-In:** Conditional database `UPDATE ... WHERE status = 'VALID'` ensures two simultaneous gate scans can never admit the same ticket twice. Every attempt (admitted or refused) is recorded in `CheckInLog`.
 - **Organizer Studio:** Live KPI overview (total events, published events, sold tickets, available tickets, simulated revenue, check-ins), event creation/editing/publishing, capacity downsize protection, and door staff management.
 - **Development Seed Command:** Idempotent `python manage.py seed_demo` command restricted to development mode.
+- **Free Pass Limit & Venue Maps:** Free events (`ticket_price = 0`) enforce **1 ticket per Ethiopian phone number** under the same `select_for_update()` reservation lock. Events also support optional exact Google Maps pin links (`venue_map_url`).
+- **Configurable Categories, Users & Settings:** Organizers can add/delete custom event categories, manage **Door Staff** and **Admin / Organizer** accounts (list by role, create with welcome email + `/login` link, edit, suspend/reactivate, delete), and update their profile/password in Settings.
+- **Email Delivery:** SMTP delivery for QR ticket passes (inline + PNG attachment) and managed-user welcome emails, with safe fallback to Django's console email backend when `EMAIL_HOST_PASSWORD` is unset.
 
 ---
 
@@ -266,20 +269,27 @@ All responses use JSON. Session cookies (`sessionid` + `csrftoken`) are used for
 | `POST` | `/api/v1/auth/phone-checkout/` | Public | Quick attendee onboarding by Ethiopian phone number (`+251`) |
 | `POST` | `/api/v1/auth/set-password/` | Authenticated | Set a password for phone-onboarded attendees |
 | `POST` | `/api/v1/auth/logout/` | Authenticated | End current session |
-| `GET` | `/api/v1/auth/me/` | Authenticated | Get active user profile |
+| `GET` / `PATCH` | `/api/v1/auth/me/` | Authenticated | Get or update active user profile (`full_name`, `phone_number`) |
+| `POST` | `/api/v1/auth/change-password/` | Authenticated | Change password while preserving session |
 
 ### Public Events
 | Method | Endpoint | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/events/` | Public | List `PUBLISHED` events (`q`, `category`, `city`, `featured`, `upcoming`, `ordering`, `page`) |
+| `GET` | `/api/v1/events/categories/` | Public | List all configured event categories |
 | `GET` | `/api/v1/events/{id}/` | Public | Retrieve single `PUBLISHED` event & live availability |
 
 ### Organizer
 | Method | Endpoint | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/organizer/overview/` | `ORGANIZER` | Aggregate KPI summary across owned events |
+| `GET` / `POST` | `/api/v1/organizer/categories/` | `ORGANIZER` | List or create custom event categories |
+| `DELETE` | `/api/v1/organizer/categories/{id}/` | `ORGANIZER` | Delete an unused event category (`409` if in use) |
+| `GET` / `POST` | `/api/v1/organizer/users/` | `ORGANIZER` | List users by `role`/`status`/`q` or create user (sends welcome email with `/login` link) |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/organizer/users/{id}/` | `ORGANIZER` | Retrieve, edit, or delete user (`409` if protected records exist; self-actions blocked) |
+| `POST` | `/api/v1/organizer/users/{id}/toggle-status/` | `ORGANIZER` | Suspend or reactivate a user account |
 | `GET` | `/api/v1/organizer/events/` | `ORGANIZER` | List owned events |
-| `POST` | `/api/v1/organizer/events/` | `ORGANIZER` | Create event (`DRAFT` or `PUBLISHED`) |
+| `POST` | `/api/v1/organizer/events/` | `ORGANIZER` | Create event (`DRAFT` or `PUBLISHED`, optional `venue_map_url`) |
 | `GET` | `/api/v1/organizer/events/{id}/` | Owner | Retrieve owned event details |
 | `PATCH` | `/api/v1/organizer/events/{id}/` | Owner | Edit event (blocks capacity below sold + active holds) |
 | `POST` | `/api/v1/organizer/events/{id}/publish/` | Owner | Publish draft event |
@@ -457,7 +467,7 @@ cd frontend && npm run typecheck && npm run build
 
 - **Simulated Payments Only:** Checkout currently offers simulated `SUCCEED` and `FAIL` buttons instead of a live PSP (e.g., Telebirr, Chapa, CBE Birr).
 - **Camera Scanning Protocol Requirement:** Browser WebRTC `getUserMedia` camera access requires `https://` or `http://localhost` (standard browser security restriction); manual ticket code entry works in all environments.
-- **No Email/SMS Delivery:** Ticket confirmations are displayed directly in the app under **My Tickets** rather than emailed or texted.
+- **Email Delivery Configuration:** SMTP email delivery is implemented for QR ticket passes and managed-user welcome emails, falling back to Django's console backend until `EMAIL_HOST_PASSWORD` is configured in `.env`. SMS delivery is not yet implemented.
 - **Single-Region Deployment:** Configured as a single Docker Compose stack without horizontal autoscaling or external object storage (S3/GCS) for uploaded event cover images.
 
 ---
@@ -469,7 +479,7 @@ The following enterprise features were intentionally excluded to keep the assess
 - Multi-tier ticket categories (VIP / Early Bird / General Admission) per event.
 - Multi-organization / team RBAC workspaces.
 - Offline encrypted check-in sync for venues without internet connectivity.
-- Automated email/SMS ticket PDF delivery.
+- Automated SMS ticket delivery and background async email queues (email currently sends synchronously via Django's configured backend).
 
 ---
 
