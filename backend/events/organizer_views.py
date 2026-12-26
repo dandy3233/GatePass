@@ -17,10 +17,7 @@ from events.models import Event, EventCategory, EventStaff
 from events.querysets import annotate_event_stats
 from events.serializers import (
     AssignDoorStaffSerializer,
-    DoorStaffCreateSerializer,
-    DoorStaffManageSerializer,
     DoorStaffOptionSerializer,
-    DoorStaffUpdateSerializer,
     EventCategorySerializer,
     EventCategoryWriteSerializer,
     EventStaffSerializer,
@@ -328,106 +325,6 @@ class OrganizerDoorStaffDirectoryView(generics.ListAPIView):
             role=User.Role.DOOR_STAFF,
             is_active=True,
         ).order_by("full_name", "email")
-
-
-class OrganizerDoorStaffListCreateView(APIView):
-    """List all DOOR_STAFF users (active & suspended) or create a new one."""
-
-    permission_classes = [IsOrganizer]
-
-    def get(self, request: Request) -> Response:
-        qs = User.objects.filter(role=User.Role.DOOR_STAFF).order_by("-created_at", "id")
-
-        status_param = (request.query_params.get("status") or "").strip().lower()
-        if status_param == "active":
-            qs = qs.filter(is_active=True)
-        elif status_param == "suspended":
-            qs = qs.filter(is_active=False)
-
-        q = (request.query_params.get("q") or "").strip()
-        if q:
-            qs = qs.filter(
-                Q(full_name__icontains=q)
-                | Q(email__icontains=q)
-                | Q(phone_number__icontains=q)
-            )
-
-        return Response(
-            DoorStaffManageSerializer(qs, many=True).data,
-            status=status.HTTP_200_OK,
-        )
-
-    def post(self, request: Request) -> Response:
-        serializer = DoorStaffCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        staff = User.objects.create_user(
-            email=serializer.validated_data["email"],
-            full_name=serializer.validated_data["full_name"],
-            password=serializer.validated_data["password"],
-            phone_number=serializer.validated_data.get("phone_number"),
-            role=User.Role.DOOR_STAFF,
-            is_active=serializer.validated_data.get("is_active", True),
-        )
-        return Response(
-            DoorStaffManageSerializer(staff).data,
-            status=status.HTTP_201_CREATED,
-        )
-
-
-class OrganizerDoorStaffManageDetailView(APIView):
-    """Update, suspend/activate, or safely delete a DOOR_STAFF user."""
-
-    permission_classes = [IsOrganizer]
-
-    def patch(self, request: Request, pk: int) -> Response:
-        staff = get_object_or_404(User, pk=pk, role=User.Role.DOOR_STAFF)
-        serializer = DoorStaffUpdateSerializer(
-            data=request.data,
-            partial=True,
-            context={"staff": staff},
-        )
-        serializer.is_valid(raise_exception=True)
-
-        updated_fields: list[str] = []
-        for field in ("full_name", "email", "phone_number", "is_active"):
-            if field in serializer.validated_data:
-                setattr(staff, field, serializer.validated_data[field])
-                updated_fields.append(field)
-
-        new_password = serializer.validated_data.get("password")
-        if new_password:
-            staff.set_password(new_password)
-            updated_fields.append("password")
-
-        if updated_fields:
-            updated_fields.append("updated_at")
-            staff.save(update_fields=updated_fields)
-
-        return Response(
-            DoorStaffManageSerializer(staff).data,
-            status=status.HTTP_200_OK,
-        )
-
-    def delete(self, request: Request, pk: int) -> Response:
-        staff = get_object_or_404(User, pk=pk, role=User.Role.DOOR_STAFF)
-
-        has_logs = CheckInLog.objects.filter(staff=staff).exists()
-        has_checked_tickets = Ticket.objects.filter(used_by=staff).exists()
-        if has_logs or has_checked_tickets:
-            return Response(
-                {
-                    "code": "STAFF_HAS_CHECKIN_HISTORY",
-                    "detail": (
-                        f'Cannot permanently delete "{staff.full_name}" because they have '
-                        "check-in audit records. Suspend the account instead to revoke access."
-                    ),
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        staff.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OrganizerEventTicketsView(generics.ListAPIView):

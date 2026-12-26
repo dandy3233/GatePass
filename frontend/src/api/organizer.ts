@@ -1,16 +1,19 @@
 import { apiClient } from "./client";
 import type {
   DoorStaffOption,
-  DoorStaffUser,
   EventCategory,
   EventCategoryItem,
   EventStaffAssignment,
   EventStatistics,
   EventStatus,
+  ManagedUser,
+  ManagedUserCounts,
+  ManagedUsersResponse,
   OrganizerEvent,
   OrganizerEventTicket,
   OrganizerOverview,
   PaginatedResponse,
+  UserRole,
 } from "../types/api";
 
 export interface OrganizerEventFormPayload {
@@ -171,47 +174,67 @@ export async function deleteOrganizerCategory(id: number): Promise<void> {
   await apiClient.delete(`/organizer/categories/${id}/`);
 }
 
-export async function fetchManagedDoorStaff(params?: {
-  status?: "active" | "suspended";
+export async function fetchManagedUsers(params?: {
+  role?: string;
+  status?: string;
   q?: string;
-}): Promise<DoorStaffUser[]> {
-  const response = await apiClient.get<DoorStaffUser[]>("/organizer/door-staff/manage/", {
+}): Promise<ManagedUsersResponse> {
+  const response = await apiClient.get<ManagedUsersResponse>("/organizer/users/", {
     params,
   });
   return response.data;
 }
 
-export async function createDoorStaffUser(payload: {
+export async function createManagedUser(payload: {
   full_name: string;
   email: string;
   phone_number?: string;
+  role: UserRole;
   password: string;
   is_active?: boolean;
-}): Promise<DoorStaffUser> {
-  const response = await apiClient.post<DoorStaffUser>(
-    "/organizer/door-staff/manage/",
-    payload
-  );
+}): Promise<{ user: ManagedUser; counts: ManagedUserCounts }> {
+  const response = await apiClient.post<{
+    user: ManagedUser;
+    counts: ManagedUserCounts;
+  }>("/organizer/users/", payload);
   return response.data;
 }
 
-export async function updateDoorStaffUser(
+export async function updateManagedUser(
   id: number,
   payload: {
     full_name?: string;
     email?: string;
     phone_number?: string;
+    role?: UserRole;
     password?: string;
     is_active?: boolean;
   }
-): Promise<DoorStaffUser> {
-  const response = await apiClient.patch<DoorStaffUser>(
-    `/organizer/door-staff/manage/${id}/`,
-    payload
-  );
+): Promise<{ user: ManagedUser; counts: ManagedUserCounts }> {
+  const response = await apiClient.patch<{
+    user: ManagedUser;
+    counts: ManagedUserCounts;
+  }>(`/organizer/users/${id}/`, payload);
   return response.data;
 }
 
-export async function deleteDoorStaffUser(id: number): Promise<void> {
-  await apiClient.delete(`/organizer/door-staff/manage/${id}/`);
+export async function toggleManagedUserStatus(
+  id: number
+): Promise<{ user: ManagedUser; counts: ManagedUserCounts; detail: string }> {
+  const response = await apiClient.post<{
+    user: ManagedUser;
+    counts: ManagedUserCounts;
+    detail: string;
+  }>(`/organizer/users/${id}/toggle-status/`);
+  return response.data;
+}
+
+export async function deleteManagedUser(
+  id: number
+): Promise<{ detail: string; counts: ManagedUserCounts }> {
+  const response = await apiClient.delete<{
+    detail: string;
+    counts: ManagedUserCounts;
+  }>(`/organizer/users/${id}/`);
+  return response.data;
 }

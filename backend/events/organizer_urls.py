@@ -2,13 +2,16 @@
 
 from django.urls import path
 
+from accounts.user_admin_views import (
+    OrganizerUserDetailView,
+    OrganizerUserListCreateView,
+    OrganizerUserToggleStatusView,
+)
 from events.organizer_views import (
     OrganizerCategoryDeleteView,
     OrganizerCategoryListCreateView,
     OrganizerDashboardOverviewView,
     OrganizerDoorStaffDirectoryView,
-    OrganizerDoorStaffListCreateView,
-    OrganizerDoorStaffManageDetailView,
     OrganizerEventDetailUpdateView,
     OrganizerEventListCreateView,
     OrganizerEventPublishView,
@@ -27,15 +30,12 @@ urlpatterns = [
         name="organizer-category-delete",
     ),
     path("door-staff/", OrganizerDoorStaffDirectoryView.as_view(), name="organizer-door-staff"),
+    path("users/", OrganizerUserListCreateView.as_view(), name="organizer-user-list"),
+    path("users/<int:pk>/", OrganizerUserDetailView.as_view(), name="organizer-user-detail"),
     path(
-        "door-staff/manage/",
-        OrganizerDoorStaffListCreateView.as_view(),
-        name="organizer-door-staff-manage",
-    ),
-    path(
-        "door-staff/manage/<int:pk>/",
-        OrganizerDoorStaffManageDetailView.as_view(),
-        name="organizer-door-staff-manage-detail",
+        "users/<int:pk>/toggle-status/",
+        OrganizerUserToggleStatusView.as_view(),
+        name="organizer-user-toggle-status",
     ),
     path("events/", OrganizerEventListCreateView.as_view(), name="organizer-event-list"),
     path("events/<int:pk>/", OrganizerEventDetailUpdateView.as_view(), name="organizer-event-detail"),

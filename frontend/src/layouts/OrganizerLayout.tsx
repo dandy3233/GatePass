@@ -7,7 +7,7 @@ import {
   LogOut,
   Menu,
   Settings,
-  UserCog,
+  Users,
   X,
 } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
@@ -90,12 +90,12 @@ export function OrganizerLayout({ children }: { children: ReactNode }) {
             Create Event
           </NavLink>
           <NavLink
-            to="/organizer/staff"
+            to="/organizer/users"
             className={linkClass}
             onClick={() => setSidebarOpen(false)}
           >
-            <UserCog className="h-4 w-4 shrink-0" />
-            Door Staff
+            <Users className="h-4 w-4 shrink-0" />
+            Users &amp; Staff
           </NavLink>
           <NavLink
             to="/organizer/settings"

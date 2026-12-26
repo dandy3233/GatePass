@@ -36,6 +36,24 @@ export interface User {
   created_at: string;
 }
 
+export interface ManagedUser extends User {
+  is_staff: boolean;
+  updated_at: string;
+}
+
+export interface ManagedUserCounts {
+  total: number;
+  organizers: number;
+  door_staff: number;
+  attendees: number;
+  suspended: number;
+}
+
+export interface ManagedUsersResponse {
+  counts: ManagedUserCounts;
+  results: ManagedUser[];
+}
+
 export interface HealthCheckResponse {
   status: "ok" | "degraded";
   service: string;
@@ -155,18 +173,6 @@ export interface DoorStaffOption {
   id: number;
   full_name: string;
   email: string;
-}
-
-export interface DoorStaffUser {
-  id: number;
-  full_name: string;
-  email: string;
-  phone_number: string | null;
-  is_active: boolean;
-  assigned_events_count: number;
-  checkins_count: number;
-  created_at: string;
-  updated_at: string;
 }
 
 export interface OrganizerEventTicket {
