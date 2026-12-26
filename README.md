@@ -257,7 +257,6 @@ Available after running `python manage.py seed_demo` (development environment on
 | Role | Email | Phone | Password |
 | --- | --- | --- | --- |
 | **Organizer 1** | `organizer1@gatepass.et` | `+251911000101` | `GatePassDemo2026!` |
-| **Organizer 2** | `organizer2@gatepass.et` | `+251911000102` | `GatePassDemo2026!` |
 | **Attendee 1** | `attendee1@gatepass.et` | `+251911000201` | `GatePassDemo2026!` |
 | **Attendee 2** | `attendee2@gatepass.et` | `+251911000202` | `GatePassDemo2026!` |
 | **Door Staff 1** | `staff1@gatepass.et` | `+251911000301` | `GatePassDemo2026!` |
