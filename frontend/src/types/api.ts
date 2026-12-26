@@ -262,8 +262,32 @@ export interface StaffAssignedEvent {
   starts_at: string;
   ends_at: string;
   status: EventStatus;
+  ticket_price: string;
+  quantity: number;
   tickets_sold: number;
+  active_reserved: number;
+  available_tickets: number;
   checked_in_count: number;
+}
+
+export type WalkUpPaymentMethod =
+  | "CASH"
+  | "TELEBIRR"
+  | "CBE_BIRR"
+  | "MPESA"
+  | "AWASH_BANK";
+
+export interface WalkUpSaleResponse {
+  detail: string;
+  attendee: {
+    id: number;
+    full_name: string;
+    email: string;
+    phone_number: string | null;
+  };
+  payment_method: WalkUpPaymentMethod;
+  email_delivery?: EmailDeliveryStatus | null;
+  order: Order;
 }
 
 export interface CheckInResult {

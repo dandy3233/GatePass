@@ -3,6 +3,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -134,3 +135,80 @@ class StaffCheckInApiTests(APITestCase):
                 ).status_code,
                 status.HTTP_403_FORBIDDEN,
             )
+
+    def test_assigned_staff_walk_up_sale_issues_ticket_sends_email_and_guards_capacity(self) -> None:
+        url = reverse("staff-event-sell", args=[self.assigned_event.id])
+        mail.outbox.clear()
+
+        # Unassigned staff, attendee, and organizer are blocked (403)
+        for user in [self.staff_other, self.attendee, self.organizer]:
+            self.client.force_authenticate(user=user)
+            res = self.client.post(
+                url,
+                {
+                    "full_name": "Walk In Guest",
+                    "phone_number": "0922334455",
+                    "email": "guest@example.com",
+                    "quantity": 1,
+                    "payment_method": "CASH",
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Assigned staff sells 2 tickets to a new walk-in guest
+        self.client.force_authenticate(user=self.staff_assigned)
+        sale_res = self.client.post(
+            url,
+            {
+                "full_name": "Walk In Guest",
+                "phone_number": "0922334455",
+                "email": "guest@example.com",
+                "quantity": 2,
+                "payment_method": "TELEBIRR",
+            },
+            format="json",
+        )
+        self.assertEqual(sale_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(sale_res.data["order"]["tickets"]), 2)
+        self.assertEqual(sale_res.data["attendee"]["phone_number"], "+251922334455")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["guest@example.com"])
+
+        # Attempting to sell more than remaining capacity (10 - 1 - 2 = 7) is rejected (409)
+        over_res = self.client.post(
+            url,
+            {
+                "full_name": "Overflow Guest",
+                "phone_number": "0933445566",
+                "quantity": 8,
+                "payment_method": "CASH",
+            },
+            format="json",
+        )
+        self.assertEqual(over_res.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(over_res.data["code"], "INSUFFICIENT_CAPACITY")
+
+        # Cannot issue walk-up ticket to an organizer/staff email
+        bad_role_res = self.client.post(
+            url,
+            {
+                "full_name": "Wrong Role",
+                "phone_number": "0944556677",
+                "email": self.organizer.email,
+                "quantity": 1,
+                "payment_method": "CASH",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_role_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Issued ticket can be checked in immediately
+        issued_code = sale_res.data["order"]["tickets"][0]["code"]
+        admit = self.client.post(
+            reverse("staff-check-in"),
+            {"event_id": self.assigned_event.id, "code": issued_code},
+            format="json",
+        )
+        self.assertEqual(admit.status_code, status.HTTP_200_OK)
+        self.assertTrue(admit.data["admitted"])

@@ -4,6 +4,8 @@ import type {
   CheckInResult,
   PaginatedResponse,
   StaffAssignedEvent,
+  WalkUpPaymentMethod,
+  WalkUpSaleResponse,
 } from "../types/api";
 
 export async function fetchAssignedStaffEvents(): Promise<StaffAssignedEvent[]> {
@@ -16,6 +18,23 @@ export async function submitTicketCheckIn(payload: {
   code: string;
 }): Promise<CheckInResult> {
   const response = await apiClient.post<CheckInResult>("/staff/check-in/", payload);
+  return response.data;
+}
+
+export async function submitWalkUpSale(
+  eventId: number | string,
+  payload: {
+    full_name: string;
+    phone_number: string;
+    email?: string;
+    quantity: number;
+    payment_method: WalkUpPaymentMethod;
+  }
+): Promise<WalkUpSaleResponse> {
+  const response = await apiClient.post<WalkUpSaleResponse>(
+    `/staff/events/${eventId}/sell/`,
+    payload
+  );
   return response.data;
 }
 

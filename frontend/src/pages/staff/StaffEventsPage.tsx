@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, MapPin, QrCode, ScanLine } from "lucide-react";
+import { CalendarDays, MapPin, QrCode, ScanLine, Ticket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { parseApiError } from "../../api/client";
 import { fetchAssignedStaffEvents } from "../../api/staff";
@@ -103,13 +103,22 @@ export function StaffEventsPage() {
                       </div>
                     </div>
 
-                    <Link
-                      to={`/staff/events/${event.id}/scan`}
-                      className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-5 py-3.5 text-sm font-bold text-white shadow-xs hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-                    >
-                      <QrCode className="h-5 w-5" />
-                      Open Gate Scanner
-                    </Link>
+                    <div className="mt-6 grid grid-cols-2 gap-2.5">
+                      <Link
+                        to={`/staff/events/${event.id}/scan`}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white shadow-xs hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                      >
+                        <QrCode className="h-4 w-4" />
+                        Scan
+                      </Link>
+                      <Link
+                        to={`/staff/events/${event.id}/sell`}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-800 transition hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                      >
+                        <Ticket className="h-4 w-4" />
+                        Sell Ticket
+                      </Link>
+                    </div>
                   </div>
                 );
               })}

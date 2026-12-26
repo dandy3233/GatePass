@@ -15,6 +15,7 @@ import { EventDetailPage } from "../pages/public/EventDetailPage";
 import { LandingPage } from "../pages/public/LandingPage";
 import { StaffEventsPage } from "../pages/staff/StaffEventsPage";
 import { StaffScannerPage } from "../pages/staff/StaffScannerPage";
+import { StaffSellTicketPage } from "../pages/staff/StaffSellTicketPage";
 import { ProtectedRoute } from "./ProtectedRoute";
 
 export function AppRouter() {
@@ -133,6 +134,14 @@ export function AppRouter() {
           element={
             <ProtectedRoute allowedRoles={["DOOR_STAFF"]}>
               <StaffScannerPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/staff/events/:eventId/sell"
+          element={
+            <ProtectedRoute allowedRoles={["DOOR_STAFF"]}>
+              <StaffSellTicketPage />
             </ProtectedRoute>
           }
         />
