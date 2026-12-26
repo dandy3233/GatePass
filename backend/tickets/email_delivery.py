@@ -226,8 +226,9 @@ def send_managed_user_welcome_email(
     user: User,
     plain_password: str,
     created_by: User | None = None,
+    login_url: str | None = None,
 ) -> dict[str, str | bool]:
-    """Send a welcome email with role and sign-in details when an admin creates a user."""
+    """Send a welcome email with role, sign-in details, and login link when an admin creates a user."""
     role_labels = {
         User.Role.ORGANIZER: "Admin / Organizer",
         User.Role.DOOR_STAFF: "Door Staff (QR Gate Scanner)",
@@ -236,6 +237,7 @@ def send_managed_user_welcome_email(
     role_label = role_labels.get(user.role, user.role)
     inviter = created_by.full_name if created_by else "GatePass Admin"
     reply_to = [created_by.email] if created_by and created_by.email else None
+    resolved_login_url = (login_url or "http://localhost/login").strip()
 
     text_body = (
         f"Hello {user.full_name},\n\n"
@@ -244,6 +246,7 @@ def send_managed_user_welcome_email(
         f"Email: {user.email}\n"
         + (f"Phone: {user.phone_number}\n" if user.phone_number else "")
         + f"Temporary Password: {plain_password}\n\n"
+        f"Sign in here: {resolved_login_url}\n\n"
         f"Please sign in and change your password after your first login.\n\n"
         f"GatePass — Discover Events. Get Tickets. Enter with Confidence.\n"
     )
@@ -265,7 +268,11 @@ def send_managed_user_welcome_email(
         )
         + f"<p style='margin:0;'><strong>Password:</strong> <code style='background:#f1f5f9;padding:3px 8px;border-radius:6px;font-size:13px;'>{escape(plain_password)}</code></p>"
         f"</div>"
-        f"<p style='margin-top:16px;font-size:12px;color:#64748b;'>For security, please change your password in Settings after signing in.</p>"
+        f"<div style='margin-top:20px;text-align:center;'>"
+        f"<a href='{escape(resolved_login_url)}' style='display:inline-block;background:#3730a3;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 28px;border-radius:12px;'>Sign In to GatePass &rarr;</a>"
+        f"<p style='margin:10px 0 0;font-size:12px;color:#64748b;'>Or open: <a href='{escape(resolved_login_url)}' style='color:#3730a3;'>{escape(resolved_login_url)}</a></p>"
+        f"</div>"
+        f"<p style='margin-top:18px;font-size:12px;color:#64748b;'>For security, please change your password in Settings after signing in.</p>"
         f"</div>"
     )
 

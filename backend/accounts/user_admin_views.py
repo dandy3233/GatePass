@@ -181,10 +181,12 @@ class OrganizerUserListCreateView(APIView):
             is_active=data.get("is_active", True),
             is_staff=(role == User.Role.ORGANIZER),
         )
+        login_url = request.build_absolute_uri("/login")
         email_delivery = send_managed_user_welcome_email(
             user=user,
             plain_password=data["password"],
             created_by=request.user,
+            login_url=login_url,
         )
         return Response(
             {
