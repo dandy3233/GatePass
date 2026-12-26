@@ -31,6 +31,8 @@ The platform serves three distinct user roles:
 - **Free Pass Limit & Venue Maps:** Free events (`ticket_price = 0`) enforce **1 ticket per Ethiopian phone number** under the same `select_for_update()` reservation lock. Events also support optional exact Google Maps pin links (`venue_map_url`).
 - **Configurable Categories, Users & Settings:** Organizers can add/delete custom event categories, manage **Door Staff** and **Admin / Organizer** accounts (list by role, create with welcome email + `/login` link, edit, suspend/reactivate, delete), and update their profile/password in Settings.
 - **Email Delivery:** SMTP delivery for QR ticket passes (inline + PNG attachment) and managed-user welcome emails, with safe fallback to Django's console email backend when `EMAIL_HOST_PASSWORD` is unset.
+- **Door Box Office (Walk-Up Ticket Sales):** Assigned Door Staff can sell walk-up tickets directly at the gate (`/staff/events/:eventId/sell`) under the same `select_for_update()` capacity lock, creating/linking the guest's `ATTENDEE` account, emailing their QR pass, and offering one-tap check-in.
+- **Organizer Sales & Orders Ledger:** Unified `/organizer/sales` view showing every Online checkout and Door Box Office sale across owned events, including revenue split, payment method, and which Door Staff member issued each walk-up ticket.
 
 ---
 
@@ -293,6 +295,7 @@ All responses use JSON. Session cookies (`sessionid` + `csrftoken`) are used for
 | Method | Endpoint | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/organizer/overview/` | `ORGANIZER` | Aggregate KPI summary across owned events |
+| `GET` | `/api/v1/organizer/sales/` | `ORGANIZER` | Unified Online & Door Box Office sales ledger (`channel`, `status`, `event_id`, `q`) |
 | `GET` / `POST` | `/api/v1/organizer/categories/` | `ORGANIZER` | List or create custom event categories |
 | `DELETE` | `/api/v1/organizer/categories/{id}/` | `ORGANIZER` | Delete an unused event category (`409` if in use) |
 | `GET` / `POST` | `/api/v1/organizer/users/` | `ORGANIZER` | List users by `role`/`status`/`q` or create user (sends welcome email with `/login` link) |
@@ -324,6 +327,7 @@ All responses use JSON. Session cookies (`sessionid` + `csrftoken`) are used for
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/staff/events/` | `DOOR_STAFF` | List events assigned to the authenticated staff member |
 | `GET` | `/api/v1/staff/events/{id}/logs/` | Assigned Staff | Recent check-in audit logs for assigned event |
+| `POST` | `/api/v1/staff/events/{id}/sell/` | Assigned Staff | Walk-up box-office ticket sale (capacity-locked, emails QR pass) |
 | `POST` | `/api/v1/staff/check-in/` | `DOOR_STAFF` | Atomic single-use check-in (`{"event_id": 1, "code": "GP-..."}`) |
 
 ### Example Requests & Responses
